@@ -1,0 +1,23 @@
+# Dependencies & Runtime
+node_modules/
+npm-debug.log*
+
+# Environment & AWS Learner Lab Secrets
+.env
+.env.*
+*.pem
+*.ppk
+*.key
+credentials
+
+# Build & Deployment Artifacts
+dist/
+build/
+*.zip
+.aws-sam/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
