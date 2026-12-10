@@ -3,7 +3,7 @@
 - **Course / Class:** Cloud Computing (Đợt 2 – HK1 2026–2027)
 - **Project Title:** Calling Rate-Limited External APIs with Priority Queues and Token Bucket (`rate-limited-api-gateway` – Group: Serverless)
 - **Student (Name – ID):** Đinh Đức Khang – `24110239`
-- **Instructor:** ThS. Huỳnh Xuân Phụng
+- **Instructor:** TS. Huỳnh Xuân Phụng
 
 ---
 

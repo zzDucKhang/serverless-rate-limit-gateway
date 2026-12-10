@@ -3,7 +3,7 @@
 ## I. THÔNG TIN CHUNG
 - **Week:** 1 *(from 09/12/2026 to 10/12/2026 – Đợt 2, HK1 2026–2027)*
 - **Project:** Calling Rate-Limited External APIs with Priority Queues and Token Bucket (Group: Serverless)
-- **Instructor:** ThS. Huỳnh Xuân Phụng
+- **Instructor:** TS. Huỳnh Xuân Phụng
 - **Student:** Đinh Đức Khang – MSSV: `24110239` (AWS Account ID: `381491897911`)
 - **Role:** Cloud Architect, Serverless Backend Developer & AWS Infrastructure Setup
 - **Sản phẩm dự kiến toàn khóa (Phase 1):**

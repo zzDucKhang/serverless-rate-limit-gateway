@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Bảng phân rã công việc chi tiết (khớp với `logs/week1.md`)
+## 1. Bảng công việc chi tiết
 
 | Mã Task | Nhóm công việc | Đầu việc cụ thể | Sản phẩm đầu ra (Deliverable) | Thời lượng | Trạng thái |
 | :--- | :--- | :--- | :--- | :---: | :---: |
