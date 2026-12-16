@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Serverless API Gateway with Priority Queues (SQS) and Token Bucket (DynamoDB)",
   "scripts": {
-    "test": "node --test tests"
+    "test": "node --test tests/token-bucket.test.mjs",
+    "test:week2": "node tests/week2-component-test.mjs"
   }
 }

@@ -153,11 +153,11 @@ Kiến trúc Phase 1 đã được tổ chức sẵn các điểm mở rộng (e
 
 **Công thức nạp Token & Khóa lạc quan (Optimistic Locking):**
 
-Tại thời điểm $t_{\text{now}}$, Consumer tính lượng token khả dụng:
+Tại thời điểm `t_now`, Consumer tính lượng token khả dụng:
 
-$$\text{available\_tokens} = \min\left(\text{capacity},\; \text{tokens} + \frac{t_{\text{now}} - \text{last\_refill\_ms}}{1000} \times \text{refill\_rate}\right)$$
+> `available_tokens = min(capacity, tokens + ((t_now - last_refill_ms) / 1000) * refill_rate)`
 
-Khi $\text{available\_tokens} \ge 1$, Consumer thực hiện lệnh `UpdateItem` trừ đi 1 token kèm điều kiện `ConditionExpression = "last_refill_ms = :expectedTs"` nhằm chống tranh chấp đồng thời (race condition), đảm bảo tốc độ gọi sang Mock API không bao giờ vượt quá 5 requests/giây.
+Khi `available_tokens >= 1`, Consumer thực hiện lệnh `UpdateItem` trừ đi `1` token kèm điều kiện `ConditionExpression = "last_refill_ms = :expectedTs"` nhằm chống tranh chấp đồng thời (race condition), đảm bảo tốc độ gọi sang Mock API không bao giờ vượt quá 5 requests/giây.
 
 ---
 
