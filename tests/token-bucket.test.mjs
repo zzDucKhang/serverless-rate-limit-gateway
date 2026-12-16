@@ -1,69 +1,177 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateNextBucketState } from "../src/shared/rate-limiters/token-bucket.mjs";
-import { getServiceConfig } from "../src/shared/service-registry.mjs";
+import {
+  classifyMessage,
+  calculateNextBucketState,
+} from "../src/shared/rate-limiters/token-bucket.mjs";
+import {
+  isSupportedService,
+  getServiceConfig,
+} from "../src/shared/service-registry.mjs";
 import { handler as producerHandler } from "../src/producer/index.mjs";
-import { handler as mockApiHandler } from "../src/mock-api/index.mjs";
 
-test("1. Token Bucket cho phép burst tối đa 5 requests liên tiếp và chặn request thứ 6", () => {
+test("1. Dual-Guard cho phép tối đa 5 requests trong 1 giây và chặn request thứ 6", () => {
   let state = { tokens: 5, lastRefillMs: 1000, capacity: 5, refillRatePerSec: 5 };
-
   for (let i = 1; i <= 5; i++) {
-    const res = calculateNextBucketState(state, 1000);
-    assert.equal(res.allowed, true, `Request thứ ${i} phải được phép đi qua`);
-    assert.equal(res.remainingTokens, 5 - i);
-    state = { ...state, tokens: res.remainingTokens, lastRefillMs: res.nextLastRefillMs };
+    const res = calculateNextBucketState(state, 1000 + i * 50, "HIGH");
+    assert.equal(res.allowed, true);
+    state = {
+      ...state,
+      tokens: res.remainingTokens,
+      lastRefillMs: res.nextLastRefillMs,
+      windowSec: res.nextWindowSec,
+      windowUsed: res.nextWindowUsed,
+      agedUsed: res.nextAgedUsed,
+      lastHighTs: res.nextLastHighTs,
+    };
   }
-
-  const blocked = calculateNextBucketState(state, 1000);
+  const blocked = calculateNextBucketState(state, 1500, "HIGH");
   assert.equal(blocked.allowed, false);
-  assert.equal(blocked.retryAfterMs, 200);
+  assert.equal(blocked.reason, "WINDOW_FULL");
 });
 
-test("2. Token Bucket tự động nạp 1 token sau mỗi 200ms (tốc độ 5 req/s)", () => {
-  const emptyState = { tokens: 0, lastRefillMs: 1000, capacity: 5, refillRatePerSec: 5 };
-
-  const after100ms = calculateNextBucketState(emptyState, 1100);
-  assert.equal(after100ms.allowed, false);
-  assert.equal(after100ms.retryAfterMs, 100);
-
-  const after200ms = calculateNextBucketState(emptyState, 1200);
-  assert.equal(after200ms.allowed, true);
-  assert.equal(after200ms.remainingTokens, 0);
+test("2. Guard Band 850ms chặn request ở cuối giây để bù độ trễ mạng", () => {
+  const state = { tokens: 5, lastRefillMs: 1000, capacity: 5, refillRatePerSec: 5 };
+  const blocked = calculateNextBucketState(state, 1900, "HIGH");
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.reason, "GUARD_BAND");
+  assert.equal(blocked.retryAfterMs, 110);
 });
 
-test("3. Token Bucket không vượt quá capacity = 5 dù chờ thời gian dài", () => {
-  const state = { tokens: 2, lastRefillMs: 1000, capacity: 5, refillRatePerSec: 5 };
-  const res = calculateNextBucketState(state, 10000);
-  assert.equal(res.allowed, true);
-  assert.equal(res.remainingTokens, 4);
+test("3. NORMAL_LOW bị chặn tuyệt đối khi High đang hoạt động (< 1100ms) dù còn nhiều token", () => {
+  const state = {
+    tokens: 4,
+    lastRefillMs: 1100,
+    windowSec: 2,
+    windowUsed: 0,
+    lastHighTs: 1100,
+  };
+  // Ở t=2050 (chỉ mới 950ms sau High cuối) -> vẫn phải nhường High xuyên qua đầu giây mới
+  const lowDenied = calculateNextBucketState(state, 2050, "NORMAL_LOW");
+  assert.equal(lowDenied.allowed, false);
+  assert.equal(lowDenied.reason, "YIELD_TO_HIGH");
+
+  const highAllowed = calculateNextBucketState(state, 2050, "HIGH");
+  assert.equal(highAllowed.allowed, true);
 });
 
-test("4. Service Registry trả về cấu hình 5 req/s cho default-mock-api", () => {
-  const cfg = getServiceConfig("default-mock-api");
-  assert.equal(cfg.capacity, 5);
-  assert.equal(cfg.refillRatePerSec, 5);
+test("4. NORMAL_LOW được lấy token khi High rảnh >= 1100ms và đủ token headroom (>= 2)", () => {
+  const state = {
+    tokens: 2,
+    lastRefillMs: 2200,
+    windowSec: 2,
+    windowUsed: 1,
+    lastHighTs: 1000,
+  };
+  const lowAllowed = calculateNextBucketState(state, 2250, "NORMAL_LOW");
+  assert.equal(lowAllowed.allowed, true);
+  assert.equal(lowAllowed.reason, "ADMITTED");
 });
 
-test("5. Producer Handler phân loại đúng X-Priority và trả về 202 Accepted", async () => {
-  const resHigh = await producerHandler({
-    headers: { "X-Priority": "HIGH" },
-    body: JSON.stringify({ requestId: "req-test-1", payload: { otp: "123456" } }),
+test("5. NORMAL_LOW giữ lại tối thiểu 1 token dự phòng (RESERVE_HEADROOM) ngay cả khi High rảnh", () => {
+  const state = {
+    tokens: 1.4,
+    lastRefillMs: 2200,
+    windowSec: 2,
+    windowUsed: 1,
+    lastHighTs: 1000,
+  };
+  const lowBlocked = calculateNextBucketState(state, 2200, "NORMAL_LOW");
+  assert.equal(lowBlocked.allowed, false);
+  assert.equal(lowBlocked.reason, "RESERVE_HEADROOM");
+  assert.ok(lowBlocked.retryAfterMs > 0);
+});
+
+test("6. Promotion kiểu MLFQ: Low chờ >= 15s thăng hạng AGED_LOW và lấy được 1 slot/giây khi High bận", () => {
+  const msg = { priority: "low", enqueuedAtMs: 1000 };
+  assert.equal(classifyMessage(msg, 10000, 15000), "NORMAL_LOW");
+  assert.equal(classifyMessage(msg, 16500, 15000), "AGED_LOW");
+
+  const busyHighState = {
+    tokens: 1.5,
+    lastRefillMs: 16400,
+    windowSec: 16,
+    windowUsed: 3,
+    agedUsed: 0,
+    lastHighTs: 16450,
+  };
+  const firstAged = calculateNextBucketState(busyHighState, 16500, "AGED_LOW");
+  assert.equal(firstAged.allowed, true);
+  assert.equal(firstAged.nextAgedUsed, 1);
+
+  const secondAged = calculateNextBucketState(
+    { ...busyHighState, agedUsed: 1 },
+    16600,
+    "AGED_LOW"
+  );
+  assert.equal(secondAged.allowed, false);
+  assert.equal(secondAged.reason, "AGED_QUOTA_REACHED");
+});
+
+test("7. AGED_LOW được xả hết băng thông khi High rảnh >= 1100ms (tránh nghẽn 1 req/s)", () => {
+  const idleHighState = {
+    tokens: 3,
+    lastRefillMs: 16000,
+    windowSec: 16,
+    windowUsed: 2,
+    agedUsed: 1,
+    lastHighTs: 15000,
+  };
+  const allowed = calculateNextBucketState(idleHighState, 16500, "AGED_LOW");
+  assert.equal(allowed.allowed, true);
+});
+
+test("8. Circuit Breaker chặn toàn bộ request khi blockedUntilMs > nowMs", () => {
+  const state = {
+    tokens: 5,
+    lastRefillMs: 1000,
+    blockedUntilMs: 2500,
+  };
+  const blocked = calculateNextBucketState(state, 1500, "HIGH");
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.reason, "CIRCUIT_OPEN");
+});
+
+test("9. Service Registry từ chối service lạ và trả cấu hình chuẩn cho default-mock-api", () => {
+  assert.equal(isSupportedService("default-mock-api"), true);
+  assert.equal(isSupportedService("unknown-api"), false);
+  assert.throws(() => getServiceConfig("unknown-api"));
+});
+
+test("10. Producer trả 202 kèm expiresAtMs và chặn header/service/JSON không hợp lệ với 400", async () => {
+  const okRes = await producerHandler({
+    headers: { "x-priority": "HIGH", "X-Target-Service": "default-mock-api" },
+    body: JSON.stringify({ requestId: "req-v2-1", payload: { otp: "999888" } }),
   });
-  assert.equal(resHigh.statusCode, 202);
-  const bodyHigh = JSON.parse(resHigh.body);
-  assert.equal(bodyHigh.priority, "high");
-  assert.equal(bodyHigh.requestId, "req-test-1");
+  assert.equal(okRes.statusCode, 202);
+  const okBody = JSON.parse(okRes.body);
+  assert.equal(okBody.priority, "high");
+  assert.ok(okBody.expiresAtMs > okBody.enqueuedAtMs);
 
-  const resInvalid = await producerHandler({ headers: {}, body: "{invalid-json" });
-  assert.equal(resInvalid.statusCode, 400);
+  const badPriority = await producerHandler({
+    headers: { "X-Priority": "urgent" },
+    body: "{}",
+  });
+  assert.equal(badPriority.statusCode, 400);
+
+  const badSvc = await producerHandler({
+    headers: { "X-Target-Service": "invalid-svc" },
+    body: "{}",
+  });
+  assert.equal(badSvc.statusCode, 400);
+
+  const badJson = await producerHandler({ headers: {}, body: "{broken" });
+  assert.equal(badJson.statusCode, 400);
+
+  const arrayBody = await producerHandler({ headers: {}, body: "[1,2,3]" });
+  assert.equal(arrayBody.statusCode, 400);
 });
 
-test("6. Mock API Handler giới hạn cứng 5 req/s và trả về 429 khi vượt ngưỡng", async () => {
-  for (let i = 1; i <= 5; i++) {
-    const okRes = await mockApiHandler({ headers: { "x-request-id": `req-${i}` } });
-    assert.equal(okRes.statusCode, 200);
-  }
-  const throttledRes = await mockApiHandler({ headers: { "x-request-id": "req-6" } });
-  assert.equal(throttledRes.statusCode, 429);
+test("11. Producer chặn payload vượt quá giới hạn 256 KB của SQS", async () => {
+  const bigPayload = "x".repeat(260 * 1024);
+  const res = await producerHandler({
+    headers: { "X-Priority": "low" },
+    body: JSON.stringify({ payload: { data: bigPayload } }),
+  });
+  assert.equal(res.statusCode, 400);
 });
