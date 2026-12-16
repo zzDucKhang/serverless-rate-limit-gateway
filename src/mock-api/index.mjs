@@ -1,34 +1,117 @@
-let windowStartSec = Math.floor(Date.now() / 1000);
-let countInWindow = 0;
-const MAX_RPS = 5;
+import { getMockApiKey } from "../shared/ssm-cache.mjs";
+import { publishMockMetrics } from "../shared/metrics.mjs";
+
+let ddbBundlePromise = null;
+
+async function getDdbBundle() {
+  if (!ddbBundlePromise) {
+    ddbBundlePromise = Promise.all([
+      import("@aws-sdk/client-dynamodb"),
+      import("@aws-sdk/lib-dynamodb"),
+    ]).then(([ddbMod, docMod]) => ({
+      docClient: docMod.DynamoDBDocumentClient.from(new ddbMod.DynamoDBClient({})),
+      UpdateCommand: docMod.UpdateCommand,
+    }));
+  }
+  return ddbBundlePromise;
+}
+
+const MOCK_WINDOW_TABLE = process.env.MOCK_WINDOW_TABLE || "mock-api-rate-window";
+const MAX_RPS = Number(process.env.MAX_RPS || 5);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function getHeader(headers, targetName) {
+  if (!headers) return undefined;
+  const lower = targetName.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lower) return value;
+  }
+  return undefined;
+}
+
+function jsonResponse(statusCode, payload, extraHeaders = {}) {
+  return {
+    statusCode,
+    headers: { "Content-Type": "application/json", ...extraHeaders },
+    body: JSON.stringify(payload),
+  };
+}
 
 export const handler = async (event) => {
-  const currentSec = Math.floor(Date.now() / 1000);
-  if (currentSec !== windowStartSec) {
-    windowStartSec = currentSec;
-    countInWindow = 0;
+  const headers = event?.headers || {};
+  const providedKey = String(getHeader(headers, "x-mock-api-key") || "");
+  const expectedKey = await getMockApiKey();
+
+  if (expectedKey && providedKey !== expectedKey) {
+    return jsonResponse(401, { error: "Unauthorized: invalid X-Mock-Api-Key" });
   }
 
-  countInWindow += 1;
+  let body = {};
+  try {
+    const rawBody = event?.isBase64Encoded
+      ? Buffer.from(event.body || "", "base64").toString("utf8")
+      : event?.body;
+    body = typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody ?? {};
+  } catch {
+    return jsonResponse(400, { error: "Invalid JSON body" });
+  }
 
-  if (countInWindow > MAX_RPS) {
-    return {
-      statusCode: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": "1" },
-      body: JSON.stringify({
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonResponse(400, { error: "Request body must be a JSON object" });
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const ttlEpoch = nowSec + 300; // Tự xóa sau 5 phút
+
+  const { docClient, UpdateCommand } = await getDdbBundle();
+  const counterRes = await docClient.send(
+    new UpdateCommand({
+      TableName: MOCK_WINDOW_TABLE,
+      Key: { second_epoch: nowSec },
+      UpdateExpression: "ADD req_count :one SET ttl_epoch = :ttl",
+      ExpressionAttributeValues: {
+        ":one": 1,
+        ":ttl": ttlEpoch,
+      },
+      ReturnValues: "UPDATED_NEW",
+    })
+  );
+
+  const countInWindow = Number(counterRes.Attributes?.req_count || 1);
+  const isThrottled = countInWindow > MAX_RPS;
+  publishMockMetrics({ observedCountInSec: countInWindow, isThrottled429: isThrottled });
+
+  if (isThrottled) {
+    return jsonResponse(
+      429,
+      {
         error: "Too Many Requests",
-        message: `Rate limit of ${MAX_RPS} req/s exceeded`,
-      }),
-    };
+        message: `Hard rate limit of ${MAX_RPS} req/s exceeded`,
+        observedRps: countInWindow,
+      },
+      { "Retry-After": "1" }
+    );
   }
 
-  return {
-    statusCode: 200,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      status: "DELIVERED",
-      requestId: event.headers?.["x-request-id"] || "unknown",
-      processedAt: new Date().toISOString(),
-    }),
-  };
+  const delayMs = Number(body.delayMs);
+  if (Number.isFinite(delayMs) && delayMs > 0) {
+    await sleep(Math.min(delayMs, 5000));
+  }
+
+  const simStatus = Number(body.simulateStatus);
+  if (Number.isFinite(simStatus) && simStatus >= 400 && simStatus < 600) {
+    return jsonResponse(simStatus, {
+      status: "SIMULATED_ERROR",
+      code: simStatus,
+      requestId: getHeader(headers, "x-request-id") || "unknown",
+    });
+  }
+
+  return jsonResponse(200, {
+    status: "DELIVERED",
+    requestId: getHeader(headers, "x-request-id") || "unknown",
+    secondEpoch: nowSec,
+    slotInSecond: countInWindow,
+    processedAt: new Date().toISOString(),
+  });
 };

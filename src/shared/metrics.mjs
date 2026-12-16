@@ -1,34 +1,74 @@
 const NAMESPACE = process.env.METRICS_NAMESPACE || "RateLimitedGateway";
 
-export async function publishGatewayMetrics({ priority, isSuccess, isThrottled429, latencyMs }) {
-  // Bỏ qua khi chạy Unit Test cục bộ ngoài môi trường Lambda
-  if (!process.env.AWS_LAMBDA_FUNCTION_NAME) return;
+function shouldEmitMetrics() {
+  return Boolean(
+    process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.ENABLE_LOCAL_EMF === "true"
+  );
+}
 
-  const { CloudWatchClient, PutMetricDataCommand } = await import("@aws-sdk/client-cloudwatch");
-  const cw = new CloudWatchClient({});
+export function publishGatewayMetrics({
+  priorityClass,
+  isSuccess,
+  isExpired = false,
+  isThrottled429 = false,
+  latencyMs = 0,
+}) {
+  if (!shouldEmitMetrics()) return;
 
-  await cw.send(
-    new PutMetricDataCommand({
-      Namespace: NAMESPACE,
-      MetricData: [
+  const metricEntry = {
+    _aws: {
+      Timestamp: Date.now(),
+      CloudWatchMetrics: [
         {
-          MetricName: "SuccessRate",
-          Dimensions: [{ Name: "Priority", Value: priority }],
-          Value: isSuccess ? 100 : 0,
-          Unit: "Percent",
+          Namespace: NAMESPACE,
+          // Phát đồng thời theo từng Class và tổng hợp ([]) cho Dashboard Metric Math
+          Dimensions: [["Class"], []],
+          Metrics: [
+            { Name: "SuccessCount", Unit: "Count" },
+            { Name: "FailCount", Unit: "Count" },
+            { Name: "ExpiredCount", Unit: "Count" },
+            { Name: "EndToEndLatency", Unit: "Milliseconds" },
+          ],
         },
         {
-          MetricName: "EndToEndLatency",
-          Dimensions: [{ Name: "Priority", Value: priority }],
-          Value: latencyMs,
-          Unit: "Milliseconds",
-        },
-        {
-          MetricName: "Mock429Count",
-          Value: isThrottled429 ? 1 : 0,
-          Unit: "Count",
+          Namespace: NAMESPACE,
+          // Tách riêng theo Class để không trùng với Mock429Count ([]) của Mock API
+          Dimensions: [["Class"]],
+          Metrics: [{ Name: "Mock429Count", Unit: "Count" }],
         },
       ],
-    })
-  );
+    },
+    Class: priorityClass,
+    SuccessCount: !isExpired && isSuccess ? 1 : 0,
+    FailCount: !isExpired && !isSuccess ? 1 : 0,
+    ExpiredCount: isExpired ? 1 : 0,
+    Mock429Count: isThrottled429 ? 1 : 0,
+    EndToEndLatency: Math.max(0, Math.round(latencyMs)),
+  };
+
+  console.log(JSON.stringify(metricEntry));
+}
+
+export function publishMockMetrics({ observedCountInSec, isThrottled429 }) {
+  if (!shouldEmitMetrics()) return;
+
+  const metricEntry = {
+    _aws: {
+      Timestamp: Date.now(),
+      CloudWatchMetrics: [
+        {
+          Namespace: NAMESPACE,
+          Dimensions: [[]],
+          Metrics: [
+            { Name: "MockObservedRps", Unit: "Count" },
+            { Name: "Mock429Count", Unit: "Count" },
+          ],
+        },
+      ],
+    },
+    MockObservedRps: observedCountInSec,
+    Mock429Count: isThrottled429 ? 1 : 0,
+  };
+
+  console.log(JSON.stringify(metricEntry));
 }

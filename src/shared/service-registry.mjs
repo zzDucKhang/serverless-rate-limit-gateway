@@ -6,6 +6,15 @@ const SERVICE_CONFIGS = {
   },
 };
 
+export function isSupportedService(serviceId) {
+  return Boolean(
+    serviceId && Object.prototype.hasOwnProperty.call(SERVICE_CONFIGS, serviceId)
+  );
+}
+
 export function getServiceConfig(serviceId = "default-mock-api") {
-  return SERVICE_CONFIGS[serviceId] || SERVICE_CONFIGS["default-mock-api"];
+  if (!isSupportedService(serviceId)) {
+    throw new Error(`Unsupported target service: ${serviceId}`);
+  }
+  return SERVICE_CONFIGS[serviceId];
 }
