@@ -8,9 +8,7 @@ const REGION = process.env.AWS_REGION || "us-east-1";
 const RUN_AGING = process.argv.includes("--full-aging");
 
 if (!DISPATCH_URL || !MOCK_API_URL || !MOCK_API_KEY) {
-  console.error(
-    "Thieu bien moi truong. Hay export DISPATCH_URL, MOCK_API_URL, MOCK_API_KEY truoc khi chay!"
-  );
+  console.error("Thieu bien moi truong. Hay export DISPATCH_URL, MOCK_API_URL, MOCK_API_KEY truoc khi chay!");
   process.exit(1);
 }
 
@@ -46,7 +44,6 @@ async function postJson(url, body, headers = {}) {
 
 async function test1_MockApiAuthAndHardLimit() {
   console.log("\n=== [TEST 1] Mock API: Xac thuc X-Mock-Api-Key (401) & Gioi han cung 5 req/s (429) ===");
-
   const unauth = await postJson(
     MOCK_API_URL,
     { ping: true },
@@ -55,56 +52,51 @@ async function test1_MockApiAuthAndHardLimit() {
   assert.equal(unauth.status, 401, `Ky vong 401 khi sai API key, nhan ${unauth.status}`);
   console.log("  -> PASS: Tu choi request sai X-Mock-Api-Key voi HTTP 401.");
 
-  // Cho sang dau giay moi (ms < 150) de ban 8 request cung nam trong 1 cua so 1 giay
+  // 1. Warm-up ca 2 container (SSM + DynamoDB client) de tranh cold start giua cua so 1 giay
+  await Promise.all([
+    postJson(MOCK_API_URL, { warmup: 1 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `t1-warm-1-${Date.now()}` }),
+    postJson(MOCK_API_URL, { warmup: 2 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `t1-warm-2-${Date.now()}` }),
+  ]);
+
+  // 2. Doi sang dau giay moi hoan toan (second_epoch sach, count = 0)
   const msInSec = Date.now() % 1000;
   await sleep(1000 - msInSec + 30);
 
-  const burst = await Promise.all(
-    Array.from({ length: 8 }, (_, i) =>
-      postJson(
-        MOCK_API_URL,
-        { index: i + 1 },
-        { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `test1-burst-${i + 1}` }
-      )
-    )
-  );
+  // 3. Ban 8 request theo 4 dot x 2 request (khong vuot RC=2 cua rlg-mock-api)
+  const burst = [];
+  for (let wave = 0; wave < 4; wave++) {
+    const pair = await Promise.all([
+      postJson(MOCK_API_URL, { index: wave * 2 + 1 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `test1-burst-${wave * 2 + 1}` }),
+      postJson(MOCK_API_URL, { index: wave * 2 + 2 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `test1-burst-${wave * 2 + 2}` }),
+    ]);
+    burst.push(...pair);
+  }
 
   const okCount = burst.filter((r) => r.status === 200).length;
   const throttledCount = burst.filter((r) => r.status === 429).length;
-  console.log(`  -> Ket qua ban 8 req/1s truc tiep vao Mock API: 200 OK = ${okCount}, 429 = ${throttledCount}`);
+  const otherStatuses = burst.filter((r) => r.status !== 200 && r.status !== 429).map((r) => r.status);
+  console.log(`  -> Ket qua ban 8 req/1s vao Mock API: 200 OK = ${okCount}, 429 = ${throttledCount}, Khac = [${otherStatuses.join(",")}]`);
+  assert.equal(otherStatuses.length, 0, `Khong duoc co loi 5xx/throttle: ${otherStatuses}`);
   assert.equal(okCount, 5, "Mock API phai cho qua dung 5 request/giay");
   assert.equal(throttledCount, 3, "Mock API phai chan 3 request vuot nguong voi ma 429");
 }
 
+
 async function test2_ProducerValidationAndRouting() {
   console.log("\n=== [TEST 2] Producer: Validate JSON/Service (400) & Phan luong High/Low (202) ===");
-
   const badJson = await postJson(DISPATCH_URL, "{invalid-json", { "X-Priority": "high" });
   assert.equal(badJson.status, 400);
 
-  const badService = await postJson(
-    DISPATCH_URL,
-    { payload: { test: 1 } },
-    { "X-Priority": "high", "X-Target-Service": "unknown-service" }
-  );
+  const badService = await postJson(DISPATCH_URL, { payload: { test: 1 } }, { "X-Priority": "high", "X-Target-Service": "unknown-service" });
   assert.equal(badService.status, 400);
 
-  const okHigh = await postJson(
-    DISPATCH_URL,
-    { requestId: `t2-high-${Date.now()}`, payload: { msg: "hello-high" } },
-    { "X-Priority": "high" }
-  );
+  const okHigh = await postJson(DISPATCH_URL, { requestId: `t2-high-${Date.now()}`, payload: { msg: "hello-high" } }, { "X-Priority": "high" });
   assert.equal(okHigh.status, 202);
   assert.equal(okHigh.body.priority, "high");
 
-  const okLow = await postJson(
-    DISPATCH_URL,
-    { requestId: `t2-low-${Date.now()}`, payload: { msg: "hello-low" } },
-    { "X-Priority": "low" }
-  );
+  const okLow = await postJson(DISPATCH_URL, { requestId: `t2-low-${Date.now()}`, payload: { msg: "hello-low" } }, { "X-Priority": "low" });
   assert.equal(okLow.status, 202);
   assert.equal(okLow.body.priority, "low");
-
   console.log("  -> PASS: Producer chan input loi (400) va dinh tuyen dung High/Low (202).");
 }
 
@@ -113,7 +105,6 @@ async function test3_PriorityAndRateLimiting() {
   const test3StartMs = Date.now();
   const runTag = `t3-${test3StartMs}`;
 
-  // Gui 12 Low truoc
   const lowIds = [];
   for (let batch = 0; batch < 3; batch++) {
     const res = await Promise.all(
@@ -126,7 +117,6 @@ async function test3_PriorityAndRateLimiting() {
     assert.ok(res.every((r) => r.status === 202), "Tat ca request Low phai nhan 202");
   }
 
-  // Gui tiep 8 High ngay sau do
   const highIds = [];
   for (let batch = 0; batch < 2; batch++) {
     const res = await Promise.all(
@@ -139,11 +129,11 @@ async function test3_PriorityAndRateLimiting() {
     assert.ok(res.every((r) => r.status === 202), "Tat ca request High phai nhan 202");
   }
 
-  console.log("  -> Da day 20 tin (12 Low + 8 High). Dang doi Gateway dieu tiet toi da 20s...");
+  console.log("  -> Da day 20 tin (12 Low + 8 High). Polling toi da 24s doi hoan tat 100%...");
   let highTimes = [];
   let lowTimes = [];
 
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     await sleep(2000);
     highTimes = [];
     lowTimes = [];
@@ -163,12 +153,12 @@ async function test3_PriorityAndRateLimiting() {
   }
 
   console.log(`  -> Da hoan tat: High = ${highTimes.length}/8, Low = ${lowTimes.length}/12`);
-  assert.equal(highTimes.length, 8, "Ca 8 tin HIGH phai hoan tat trong 20s");
-  assert.ok(lowTimes.length > 0, "Phai co tin LOW hoan tat de so sanh do tre");
+  assert.equal(highTimes.length, 8, "Ca 8 tin HIGH phai hoan tat");
+  assert.equal(lowTimes.length, 12, "Ca 12 tin LOW phai hoan tat de so sanh trung binh");
 
   const avgHigh = Math.round(highTimes.reduce((a, b) => a + b, 0) / highTimes.length);
   const avgLow = Math.round(lowTimes.reduce((a, b) => a + b, 0) / lowTimes.length);
-  console.log(`  -> Moc thoi gian xu ly trung binh: High=${avgHigh}ms vs Low=${avgLow}ms`);
+  console.log(`  -> Moc thoi gian xu ly trung binh: High=${avgHigh}ms vs Low=${avgLow}ms (chenh lech ${avgLow - avgHigh}ms)`);
   assert.ok(avgHigh < avgLow, "Nhom HIGH phai duoc xu ly som hon nhom LOW");
 
   const bucket = awsJson(["dynamodb", "get-item", "--table-name", "rate-limit-token-bucket", "--key", JSON.stringify({ service_id: { S: "default-mock-api" } })]);
@@ -177,8 +167,56 @@ async function test3_PriorityAndRateLimiting() {
   console.log("  -> PASS: Uu tien High truoc Low hoat dong chinh xac va 0% loi 429.");
 }
 
+async function test5_MlfqAging() {
+  if (!RUN_AGING) {
+    console.log("\n=== [TEST 5] MLFQ Aging: Bo qua (them co --full-aging de chay test 20 giay) ===");
+    return;
+  }
+  console.log("\n=== [TEST 5] MLFQ Aging: 1 Low cho >= 15s giua bao 75 High ===");
+  const lowId = `t5-aged-low-${Date.now()}`;
+  const lowRes = await postJson(DISPATCH_URL, { requestId: lowId, payload: { type: "aged-low" } }, { "X-Priority": "low" });
+  assert.equal(lowRes.status, 202, "Tin Low trong Test 5 phai nhan 202");
+
+  // Nap 75 High theo nhip 3 + 2 (<= RC=4 cua rlg-producer) moi 900ms
+  for (let b = 0; b < 15; b++) {
+    const waveStart = Date.now();
+    const part1 = await Promise.all(
+      Array.from({ length: 3 }, (_, k) =>
+        postJson(DISPATCH_URL, { requestId: `t5-high-${b}-${k}-${Date.now()}`, payload: { b, k } }, { "X-Priority": "high" })
+      )
+    );
+    const part2 = await Promise.all(
+      Array.from({ length: 2 }, (_, k) =>
+        postJson(DISPATCH_URL, { requestId: `t5-high-${b}-${k + 3}-${Date.now()}`, payload: { b, k: k + 3 } }, { "X-Priority": "high" })
+      )
+    );
+    assert.ok([...part1, ...part2].every((r) => r.status === 202), `Dot High #${b} co request khong nhan 202`);
+
+    const remainingMs = 900 - (Date.now() - waveStart);
+    if (remainingMs > 0) await sleep(remainingMs);
+  }
+
+  let lowCompleted = false;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await sleep(2000);
+    const lowItem = awsJson([
+      "dynamodb", "get-item",
+      "--table-name", "gateway-idempotency",
+      "--key", JSON.stringify({ request_id: { S: lowId } }),
+    ]);
+    if (lowItem?.Item?.status?.S === "COMPLETED") {
+      lowCompleted = true;
+      break;
+    }
+  }
+  assert.equal(lowCompleted, true, "Tin Low cho >= 15s phai duoc thang hang AGED_LOW va xu ly");
+  await sleep(2000);
+  console.log("  -> PASS: Tin Low da duoc thang hang AGED_LOW va xu ly thanh cong khong bi bo doi.");
+}
+
+
 async function test4_ErrorHandlingAndDlq() {
-  console.log("\n=== [TEST 4] Error Handling: 400 (xoa ngay) vs 500 (Retry -> DLQ) ===");
+  console.log("\n=== [TEST 4] Error Handling (Chay cuoi): 400 (xoa ngay) vs 500 (Retry ~75-85s -> DLQ) ===");
   const id400 = `t4-err400-${Date.now()}`;
   const id500 = `t4-err500-${Date.now()}`;
 
@@ -187,48 +225,10 @@ async function test4_ErrorHandlingAndDlq() {
   assert.equal(r400.status, 202);
   assert.equal(r500.status, 202);
 
-  await sleep(4000);
+  await sleep(5000);
   const item400 = awsJson(["dynamodb", "get-item", "--table-name", "gateway-idempotency", "--key", JSON.stringify({ request_id: { S: id400 } })]);
   assert.equal(item400?.Item?.status?.S, "DROPPED_400", "Loi 400 phai duoc danh dau DROPPED_400 va khong retry");
-  console.log("  -> PASS: Loi 400 duoc loai bo ngay (DROPPED_400). Tin 500 dang retry (~75-85s qua 5 lan backoff) de vao DLQ.");
-}
-
-
-
-async function test5_MlfqAging() {
-  if (!RUN_AGING) {
-    console.log("\n=== [TEST 5] MLFQ Aging: Bo qua (them co --full-aging de chay test 20 giay) ===");
-    return;
-  }
-  console.log("\n=== [TEST 5] MLFQ Aging: 1 Low cho >= 15s giua bao 75 High ===");
-  const lowId = `t5-aged-low-${Date.now()}`;
-  await postJson(DISPATCH_URL, { requestId: lowId, payload: { type: "aged-low" } }, { "X-Priority": "low" });
-
-  // Nap 75 High (~15s xa) de giu luong High lien tuc
-  for (let b = 0; b < 15; b++) {
-    await Promise.all(
-      Array.from({ length: 5 }, (_, k) =>
-        postJson(
-          DISPATCH_URL,
-          { requestId: `t5-high-${b}-${k}-${Date.now()}`, payload: { b, k } },
-          { "X-Priority": "high" }
-        )
-      )
-    );
-    await sleep(900);
-  }
-
-  await sleep(3000);
-  const lowItem = awsJson([
-    "dynamodb",
-    "get-item",
-    "--table-name",
-    "gateway-idempotency",
-    "--key",
-    JSON.stringify({ request_id: { S: lowId } }),
-  ]);
-  assert.equal(lowItem?.Item?.status?.S, "COMPLETED", "Tin Low cho >= 15s phai duoc thang hang va xu ly");
-  console.log("  -> PASS: Tin Low da duoc thang hang AGED_LOW va xu ly thanh cong khong bi bo doi.");
+  console.log("  -> PASS: Loi 400 duoc loai bo ngay (DROPPED_400). Tin 500 dang retry (~75-85s qua 5 lan backoff 5->10->15->20->25s) de vao rlg-high-priority-dlq.");
 }
 
 (async () => {

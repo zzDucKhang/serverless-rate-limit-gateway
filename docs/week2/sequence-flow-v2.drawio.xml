@@ -11,22 +11,22 @@
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-141" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FCE8F1;strokeColor=#E7157B;fontStyle=1;fontSize=11;" value="Amazon API Gateway&#xa;(REST API | 20 rps)" vertex="1">
           <mxGeometry height="1550" width="140" x="785" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-142" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FEF0E3;strokeColor=#ED7100;fontStyle=1;fontSize=11;" value="AWS Lambda&#xa;Producer (RC=4)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-142" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FEF0E3;strokeColor=#ED7100;fontStyle=1;fontSize=11;" value="AWS Lambda&#xa;rlg-producer (RC=4)" vertex="1">
           <mxGeometry height="1550" width="140" x="990" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-143" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;fontStyle=1;fontSize=11;" value="Amazon SQS (SSE)&#xa;high-priority-queue" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-143" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;fontStyle=1;fontSize=11;" value="Amazon SQS (SSE)&#xa;rlg-high-priority-queue" vertex="1">
           <mxGeometry height="1550" width="140" x="1195" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-144" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;fontStyle=1;fontSize=11;" value="Amazon SQS (SSE)&#xa;low-priority-queue" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-144" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;fontStyle=1;fontSize=11;" value="Amazon SQS (SSE)&#xa;rlg-low-priority-queue" vertex="1">
           <mxGeometry height="1550" width="140" x="1400" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-145" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F9EBEA;strokeColor=#B0084D;fontStyle=1;fontSize=11;" value="Amazon SQS DLQ&#xa;(high / low-dlq)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-145" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F9EBEA;strokeColor=#B0084D;fontStyle=1;fontSize=11;" value="Amazon SQS DLQ&#xa;(rlg-high / low-dlq)" vertex="1">
           <mxGeometry height="1550" width="140" x="1605" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-146" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;fontStyle=1;fontSize=11;" value="Lambda consumer-high&#xa;(RC=2 | ESM Max=2)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-146" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;fontStyle=1;fontSize=11;" value="Lambda rlg-consumer-high&#xa;(RC=2 | ESM Max=2)" vertex="1">
           <mxGeometry height="1550" width="140" x="1810" y="350" as="geometry" />
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-147" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;fontStyle=1;fontSize=11;" value="Lambda consumer-low&#xa;(RC=2 | ESM Max=2)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-147" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;fontStyle=1;fontSize=11;" value="Lambda rlg-consumer-low&#xa;(RC=2 | ESM Max=2)" vertex="1">
           <mxGeometry height="1550" width="150" x="2010" y="350" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-148" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F5EEF8;strokeColor=#3B48CC;fontStyle=1;fontSize=11;" value="Amazon DynamoDB&#xa;(Bucket &amp; Idempotency)" vertex="1">
@@ -137,7 +137,7 @@
             <mxPoint x="2290" y="895" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-175" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#3B48CC;" value="6a. Claim requestId (gateway-idempotency: IN_PROGRESS, TTL 24h)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-175" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#3B48CC;" value="6a. Claim requestId (gateway-idempotency: IN_FLIGHT, TTL 24h)" vertex="1">
           <mxGeometry height="22" width="350" x="1910" y="870" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-176" edge="1" parent="1" style="html=1;endArrow=block;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#D13212;" value="">
@@ -146,7 +146,7 @@
             <mxPoint x="2290" y="945" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-177" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="6b. [HIGH] ConsistentRead &amp; Update (tokens&gt;=1, Window&lt;5, set last_high_ts, ver)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-177" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="6b. [HIGH] ConsistentRead &amp; Update (tokens&gt;=1, Window&lt;5, ms&lt;850, last_high_ts, ver)" vertex="1">
           <mxGeometry height="22" width="390" x="1890" y="920" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-178" edge="1" parent="1" style="html=1;endArrow=block;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#0073BB;" value="">
@@ -155,7 +155,7 @@
             <mxPoint x="2290" y="995" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-179" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#0073BB;" value="6c. [LOW] Check MLFQ Aging (&gt;=15s) OR (tokens&gt;=2 &amp; idle&gt;=850ms) (ver)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-179" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#0073BB;" value="6c. [LOW] Check MLFQ Aging (&gt;=15s) OR (tokens&gt;=2 &amp; idle&gt;=1100ms) (ver)" vertex="1">
           <mxGeometry height="22" width="380" x="1997" y="970" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-180" edge="1" parent="1" style="html=1;endArrow=open;dashed=1;endSize=8;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#1D8102;" value="">
@@ -209,7 +209,7 @@
             <mxPoint x="1880" y="1345" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-191" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="9b. HTTP 429 / 5xx / Timeout (Lỗi tạm thời -&gt; tăng lỗi CB)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-191" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="9b. HTTP 429 / 5xx / Timeout (Lỗi tạm thời -&gt; mở CB Retry-After/1s)" vertex="1">
           <mxGeometry height="22" width="300" x="2037" y="1320" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-192" edge="1" parent="1" style="html=1;endArrow=block;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#D13212;" value="">
@@ -218,7 +218,7 @@
             <mxPoint x="1265" y="1390" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-193" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="10b. Nhả lock Idempotency, ChangeVisibility(5s) &amp; trả batchItemFailures" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-193" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="10b. Nhả lock Idempotency, ChangeVisibility(backoff 5-32s) &amp; trả batchItemFailures" vertex="1">
           <mxGeometry height="22" width="380" x="1382" y="1365" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-194" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;dashed=1;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#D13212;" value="">
@@ -231,7 +231,7 @@
             <mxPoint x="1265" y="1445" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-195" parent="1" style="text;html=1;align=left;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="11b. Hết 5s -&gt; Mở lại tin để retry (High: max=5, Low: max=10)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-195" parent="1" style="text;html=1;align=left;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#D13212;" value="11b. Hết backoff (5-32s) -&gt; Mở lại tin retry (High: max=5, Low: max=10)" vertex="1">
           <mxGeometry height="22" width="350" x="1320" y="1416" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-196" edge="1" parent="1" style="html=1;endArrow=block;dashed=1;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#B0084D;" value="">
@@ -267,7 +267,7 @@
             <mxPoint x="2700" y="1635" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-203" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#E7157B;" value="10c. EMF Error Log &amp; Bỏ qua retry (Không đưa batchItemFailures -&gt; Xóa tin)" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-203" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#E7157B;" value="10c. Mark DROPPED_4xx, EMF Fail=1 &amp; bỏ qua retry (SQS xóa tin)" vertex="1">
           <mxGeometry height="22" width="390" x="2095" y="1610" as="geometry" />
         </mxCell>
         <mxCell id="ctcbmb5aFVnyxWYu5JqX-204" edge="1" parent="1" style="html=1;endArrow=open;dashed=1;endSize=8;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#D13212;" value="">
@@ -285,7 +285,7 @@
             <mxPoint x="1470" y="1805" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctcbmb5aFVnyxWYu5JqX-207" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#0073BB;" value="7c. [Nếu remainingTime &lt;= 10s] ChangeMessageVisibilityBatch(5s) &amp; trả đuôi batch" vertex="1">
+        <mxCell id="ctcbmb5aFVnyxWYu5JqX-207" parent="1" style="text;html=1;align=center;verticalAlign=middle;resizable=1;points=[];autosize=1;strokeColor=none;fillColor=#FFFFFF;fontSize=10;fontStyle=1;fontColor=#0073BB;" value="7c. [Nếu remainingTime &lt;= 8s] Nhả lock, ChangeVisibilityBatch(5s) &amp; trả đuôi batch" vertex="1">
           <mxGeometry height="22" width="430" x="1562" y="1780" as="geometry" />
         </mxCell>
       </root>
