@@ -6,6 +6,7 @@ const SERVICE_CONFIGS = {
   },
 };
 
+// check if serviceId is supported and return its config, otherwise throw an error
 export function isSupportedService(serviceId) {
   return Boolean(
     serviceId && Object.prototype.hasOwnProperty.call(SERVICE_CONFIGS, serviceId)
