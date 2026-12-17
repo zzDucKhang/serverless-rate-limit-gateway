@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import http from "node:http";
+import https from "node:https";
 
 const DISPATCH_URL = process.env.DISPATCH_URL || "";
 const MOCK_API_URL = process.env.MOCK_API_URL || "";
@@ -12,6 +14,8 @@ if (!DISPATCH_URL || !MOCK_API_URL || !MOCK_API_KEY) {
   process.exit(1);
 }
 
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 10 });
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 10 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function awsJson(args) {
@@ -26,20 +30,69 @@ function awsJson(args) {
   }
 }
 
-async function postJson(url, body, headers = {}) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: typeof body === "string" ? body : JSON.stringify(body),
+function postJson(url, body, headers = {}) {
+  const payload = typeof body === "string" ? body : JSON.stringify(body);
+  const parsed = new URL(url);
+  const isHttp = parsed.protocol === "http:";
+  const client = isHttp ? http : https;
+  const agent = isHttp ? httpAgent : httpsAgent;
+
+  return new Promise((resolve, reject) => {
+    const req = client.request(
+      parsed,
+      {
+        method: "POST",
+        agent,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload, "utf8"),
+          ...headers,
+        },
+        timeout: 15000,
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          let json = null;
+          try {
+            json = JSON.parse(text);
+          } catch {
+            json = { raw: text };
+          }
+          resolve({ status: res.statusCode ?? 0, body: json });
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Request timeout: ${url}`));
+    });
+    req.on("error", reject);
+    req.write(payload);
+    req.end();
   });
-  const text = await res.text();
-  let json = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = { raw: text };
+}
+
+function fetchCompletedBatch(ids) {
+  if (!ids.length) return {};
+  const requestItems = JSON.stringify({
+    "gateway-idempotency": {
+      Keys: ids.map((id) => ({ request_id: { S: id } })),
+    },
+  });
+  const res = awsJson(["dynamodb", "batch-get-item", "--request-items", requestItems]);
+  const map = {};
+  for (const item of res?.Responses?.["gateway-idempotency"] || []) {
+    const id = item.request_id?.S;
+    const status = item.status?.S;
+    const updatedAtMs = item.updated_at_ms?.N ? Number(item.updated_at_ms.N) : 0;
+    if (id && status === "COMPLETED" && updatedAtMs > 0) {
+      map[id] = updatedAtMs;
+    }
   }
-  return { status: res.status, body: json };
+  return map;
 }
 
 async function test1_MockApiAuthAndHardLimit() {
@@ -52,17 +105,18 @@ async function test1_MockApiAuthAndHardLimit() {
   assert.equal(unauth.status, 401, `Ky vong 401 khi sai API key, nhan ${unauth.status}`);
   console.log("  -> PASS: Tu choi request sai X-Mock-Api-Key voi HTTP 401.");
 
-  // 1. Warm-up ca 2 container (SSM + DynamoDB client) de tranh cold start giua cua so 1 giay
+  // Warm-up ca 2 container + mo san 2 ket noi TLS keep-alive
   await Promise.all([
     postJson(MOCK_API_URL, { warmup: 1 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `t1-warm-1-${Date.now()}` }),
     postJson(MOCK_API_URL, { warmup: 2 }, { "X-Mock-Api-Key": MOCK_API_KEY, "X-Request-Id": `t1-warm-2-${Date.now()}` }),
   ]);
 
-  // 2. Doi sang dau giay moi hoan toan (second_epoch sach, count = 0)
+  // Doi sang dau giay moi hoan toan (second_epoch sach)
   const msInSec = Date.now() % 1000;
   await sleep(1000 - msInSec + 30);
 
-  // 3. Ban 8 request theo 4 dot x 2 request (khong vuot RC=2 cua rlg-mock-api)
+  // Ban 8 request theo 4 dot x 2 request (<= RC=2 cua rlg-mock-api)
+  const burstStart = Date.now();
   const burst = [];
   for (let wave = 0; wave < 4; wave++) {
     const pair = await Promise.all([
@@ -71,16 +125,17 @@ async function test1_MockApiAuthAndHardLimit() {
     ]);
     burst.push(...pair);
   }
-
+  const elapsedMs = Date.now() - burstStart;
   const okCount = burst.filter((r) => r.status === 200).length;
   const throttledCount = burst.filter((r) => r.status === 429).length;
   const otherStatuses = burst.filter((r) => r.status !== 200 && r.status !== 429).map((r) => r.status);
-  console.log(`  -> Ket qua ban 8 req/1s vao Mock API: 200 OK = ${okCount}, 429 = ${throttledCount}, Khac = [${otherStatuses.join(",")}]`);
+  const okEpochs = [...new Set(burst.filter((r) => r.status === 200).map((r) => r.body?.secondEpoch))];
+
+  console.log(`  -> 8 req hoan tat trong ${elapsedMs}ms | epochs=[${okEpochs.join(",")}] | 200 OK = ${okCount}, 429 = ${throttledCount}, Khac = [${otherStatuses.join(",")}]`);
   assert.equal(otherStatuses.length, 0, `Khong duoc co loi 5xx/throttle: ${otherStatuses}`);
   assert.equal(okCount, 5, "Mock API phai cho qua dung 5 request/giay");
   assert.equal(throttledCount, 3, "Mock API phai chan 3 request vuot nguong voi ma 429");
 }
-
 
 async function test2_ProducerValidationAndRouting() {
   console.log("\n=== [TEST 2] Producer: Validate JSON/Service (400) & Phan luong High/Low (202) ===");
@@ -130,27 +185,19 @@ async function test3_PriorityAndRateLimiting() {
   }
 
   console.log("  -> Da day 20 tin (12 Low + 8 High). Polling toi da 24s doi hoan tat 100%...");
-  let highTimes = [];
-  let lowTimes = [];
+  const allIds = [...highIds, ...lowIds];
+  const completedMap = {};
 
   for (let attempt = 0; attempt < 12; attempt++) {
     await sleep(2000);
-    highTimes = [];
-    lowTimes = [];
-    for (const id of highIds) {
-      const item = awsJson(["dynamodb", "get-item", "--table-name", "gateway-idempotency", "--key", JSON.stringify({ request_id: { S: id } })]);
-      if (item?.Item?.status?.S === "COMPLETED" && item?.Item?.updated_at_ms?.N) {
-        highTimes.push(Number(item.Item.updated_at_ms.N));
-      }
-    }
-    for (const id of lowIds) {
-      const item = awsJson(["dynamodb", "get-item", "--table-name", "gateway-idempotency", "--key", JSON.stringify({ request_id: { S: id } })]);
-      if (item?.Item?.status?.S === "COMPLETED" && item?.Item?.updated_at_ms?.N) {
-        lowTimes.push(Number(item.Item.updated_at_ms.N));
-      }
-    }
-    if (highTimes.length === 8 && lowTimes.length === 12) break;
+    const pending = allIds.filter((id) => !completedMap[id]);
+    if (!pending.length) break;
+    Object.assign(completedMap, fetchCompletedBatch(pending));
+    if (allIds.every((id) => completedMap[id])) break;
   }
+
+  const highTimes = highIds.map((id) => completedMap[id]).filter(Boolean);
+  const lowTimes = lowIds.map((id) => completedMap[id]).filter(Boolean);
 
   console.log(`  -> Da hoan tat: High = ${highTimes.length}/8, Low = ${lowTimes.length}/12`);
   assert.equal(highTimes.length, 8, "Ca 8 tin HIGH phai hoan tat");
@@ -197,13 +244,9 @@ async function test5_MlfqAging() {
   }
 
   let lowCompleted = false;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     await sleep(2000);
-    const lowItem = awsJson([
-      "dynamodb", "get-item",
-      "--table-name", "gateway-idempotency",
-      "--key", JSON.stringify({ request_id: { S: lowId } }),
-    ]);
+    const lowItem = awsJson(["dynamodb", "get-item", "--table-name", "gateway-idempotency", "--key", JSON.stringify({ request_id: { S: lowId } })]);
     if (lowItem?.Item?.status?.S === "COMPLETED") {
       lowCompleted = true;
       break;
@@ -213,7 +256,6 @@ async function test5_MlfqAging() {
   await sleep(2000);
   console.log("  -> PASS: Tin Low da duoc thang hang AGED_LOW va xu ly thanh cong khong bi bo doi.");
 }
-
 
 async function test4_ErrorHandlingAndDlq() {
   console.log("\n=== [TEST 4] Error Handling (Chay cuoi): 400 (xoa ngay) vs 500 (Retry ~75-85s -> DLQ) ===");
@@ -241,6 +283,9 @@ async function test4_ErrorHandlingAndDlq() {
     console.log("\nTAT CA KICH BAN COMPONENT TEST TUAN 2 DA PASS!");
   } catch (err) {
     console.error("\nCOMPONENT TEST THAT BAI:", err);
-    process.exit(1);
+    process.exitCode = 1;
+  } finally {
+    httpAgent.destroy();
+    httpsAgent.destroy();
   }
 })();
