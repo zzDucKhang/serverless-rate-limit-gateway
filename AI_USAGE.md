@@ -27,6 +27,5 @@
 | Student | Main responsibilities | Total hours (4 weeks) | Signature |
 | :--- | :--- | :---: | :--- |
 | **Student 1:** Đinh Đức Khang (`24110239`) | Thực hiện toàn bộ dự án (nhóm 01 thành viên): Nghiên cứu dịch vụ & giới hạn Learner Lab, thiết kế kiến trúc & vẽ sơ đồ Draw.io, lập trình Serverless Backend (Node.js), viết CloudFormation IaC, triển khai/kiểm thử/dọn dẹp trên AWS (`us-east-1`), giám sát và viết báo cáo. | **29.5h** *(Tuần 1: 14.5h · Tuần 2: 15.0h; tiếp tục cập nhật Tuần 3–4)* | *Đinh Đức Khang* |
-| **Student 2:** *Không có (Nhóm 01 sinh viên)* | — | — | — |
 
 We declare that this project is our own work, carried out in our AWS Learner Lab account, and that all AI assistance and external sources are acknowledged above.
