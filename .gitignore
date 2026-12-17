@@ -21,7 +21,3 @@ build/
 Thumbs.db
 .vscode/
 .idea/
-
-*.md
-!README.md
-!AI_USAGE.md
