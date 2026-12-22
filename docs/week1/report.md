@@ -11,7 +11,7 @@
 | Hạng mục | Nội dung chi tiết |
 | :--- | :--- |
 | **Nhiệm vụ Tuần 1** | Nghiên cứu dịch vụ Serverless, chốt kiến trúc hệ thống, vẽ sơ đồ v1, đặc tả API/DynamoDB và dựng hạ tầng nền tảng trên AWS Learner Lab. |
-| **Thời gian thực hiện** | Từ ngày `04/12/2026` đến ngày `10/12/2026` (Tổng thời lượng: **14.5 giờ** $\ge 8.0\text{ giờ/tuần}$). |
+| **Thời gian thực hiện** | Từ ngày `09/12/2026` đến ngày `10/12/2026` (Tổng thời lượng: **14.5 giờ** $\ge 8.0\text{ giờ/tuần}$). |
 | **Môi trường AWS** | AWS Academy Learner Lab `[197937]` — Account ID: `381491897911` — Region: `us-east-1` — Role: `LabRole`. |
 | **Trạng thái Tuần 1** | **Hoàn thành** (Đã dựng S3 Bucket nền tảng gắn Tag chuẩn, hoàn thiện 2 sơ đồ Draw.io và pass `6/6` Unit Test cục bộ). |
 | **Mã nguồn dự án** | [https://github.com/zzDucKhang/serverless-rate-limit-gateway](https://github.com/zzDucKhang/serverless-rate-limit-gateway) |

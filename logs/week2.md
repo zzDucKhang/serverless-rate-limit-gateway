@@ -1,6 +1,6 @@
 # WEEKLY WORKLOG – WEEK 2 (APPENDIX A)
 ## I. THÔNG TIN CHUNG
-- **Week:** 2 *(from `13/12/2026` to `18/12/2026` – Đợt 2, HK1 2026–2027)*
+- **Week:** 2 *(from `15/12/2026` to `17/12/2026` – Đợt 2, HK1 2026–2027)*
 - **Project:** Calling Rate-Limited External APIs with Priority Queues and Token Bucket (Group: Serverless)
 - **Instructor:** TS. Huỳnh Xuân Phụng
 - **Student:** Đinh Đức Khang – MSSV: `24110239` (AWS Account ID: `381491897911`)

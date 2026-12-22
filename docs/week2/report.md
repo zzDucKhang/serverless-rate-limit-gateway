@@ -12,7 +12,7 @@
 | Hạng mục | Nội dung chi tiết |
 | :--- | :--- |
 | **Nhiệm vụ Tuần 2** | Rà soát & tái thiết kế kiến trúc lên **v2.1 (PA4 Hardened)** theo *AWS Academy Cloud Developing (Modules 2, 3, 5, 6, 7, 10, 13)* và thuật toán lập lịch CPU (MLFQ), nâng cấp mã nguồn lõi, đóng gói hạ tầng bằng CloudFormation IaC, triển khai thực tế trên AWS Learner Lab, thực thi Component Test và dọn dẹp tài nguyên cuối phiên. |
-| **Thời gian thực hiện** | Từ ngày `13/12/2026` đến ngày `18/12/2026` (Tổng thời lượng: **15.0 giờ** ≥ 8.0 giờ/tuần; lũy kế 2 tuần: **29.5 giờ**). |
+| **Thời gian thực hiện** | Từ ngày `15/12/2026` đến ngày `17/12/2026` (Tổng thời lượng: **15.0 giờ** ≥ 8.0 giờ/tuần; lũy kế 2 tuần: **29.5 giờ**). |
 | **Môi trường AWS** | AWS Academy Learner Lab `[197937]` — Account ID: `381491897911` — Region: `us-east-1` — Role: `LabRole`. |
 | **Trạng thái Tuần 2** | **Hoàn thành** (Triển khai thành công 1-Stack CloudFormation gồm **37 tài nguyên** trên nền S3 bucket và SSM parameter có sẵn, pass `11/11` Unit Test, pass `5/5` kịch bản Component Test `--full-aging`, có dữ liệu thật trên CloudWatch Dashboard và đã dọn sạch stack cuối phiên; chi phí `$0 / $50`). |
 | **Mã nguồn dự án** | [https://github.com/zzDucKhang/serverless-rate-limit-gateway](https://github.com/zzDucKhang/serverless-rate-limit-gateway) |
@@ -35,7 +35,7 @@ Khi đối chiếu thiết kế và mã khung Tuần 1 (`architecture-v1`) với
 
 1. **Vi phạm nguyên tắc thiết kế Serverless – gọi chéo Lambda và tự viết vòng lặp poll thủ công (Modules 7 & 10):**
    - Trong v1, `Lambda Producer` vừa đẩy tin vào SQS vừa phát lệnh gọi bất đồng bộ `Async Wake-up (InvocationType: Event)` sang `Lambda Consumer`, đồng thời chạy thêm `EventBridge Scheduler (1 min)` để 1 Consumer duy nhất (`RC = 1`) tự lặp `ReceiveMessage`/`DeleteMessage`.
-   - Giáo trình *Module 7 (Best practices for writing code)* khuyến nghị rõ: **"Don't call one function from another"** (không gọi trực tiếp một hàm Lambda từ một hàm Lambda khác) mà cần tách rời qua nguồn sự kiện trung gian. Với Amazon SQS, mô hình chuẩn của AWS là **Pull (Polling) bằng Event Source Mapping (ESM)** để dịch vụ Lambda tự động rút tin theo batch, không phát sinh phí thực thi Lambda khi hàng đợi rỗng (và giảm đáng kể lượt gọi SQS API nhờ Long Polling `10s`) đồng thời hỗ trợ trả về từng tin lỗi (`ReportBatchItemFailures`).
+   - Giáo trình *Module 7 (Best practices for writing code)* khuyến nghị rõ: **"Don't call one function from another"** (không gọi trực tiếp một hàm Lambda từ một hàm Lambda khác) mà cần tách rời qua nguồn sự kiện trung gian. Với Amazon SQS, mô hình chuẩn của AWS là **Pull (Polling) bằng Event Source Mapping (ESM)** để dịch vụ Lambda tự động rút tin theo batch, không phát sinh phí Lambda compute khi hàng đợi rỗng (nhưng vẫn tính vào request quota của SQS; Long Polling `10s` giúp giảm đáng kể số lượt gọi SQS API) đồng thời hỗ trợ trả về từng tin lỗi (`ReportBatchItemFailures`).
 2. **Lỗ hổng bỏ đói (Starvation) của thuật toán ưu tiên cứng:**
    - Ở v1, Consumer chỉ đọc `low-priority-queue` khi `high-priority-queue` rỗng hoàn toàn. Khi lưu lượng `HIGH` duy trì liên tục ≥ 5 req/s, nhóm bản tin `LOW` sẽ bị treo vô thời hạn (starvation).
 3. **Lỗ hổng vượt ngưỡng `5 req/s` ở ranh giới giây & tranh chấp đồng thời trên DynamoDB:**
@@ -159,7 +159,7 @@ Quy trình `deploy.sh` tự động chạy 7 bước liên hoàn: kiểm tra `11
 - **`IngressApiKeyId`:** `3mhj5zo4z3` *(sẵn sàng kích hoạt ở Tuần 3)*
 - **`AlertsTopicArn`:** `arn:aws:sns:us-east-1:381491897911:rlg-gateway-alerts`
 
-> **Ghi chú mô hình IaC & Triển khai (*Modules 3 & 13*):** Quy trình `npm test` → đóng gói `.zip` (băm SHA-256) → upload S3 (bật sẵn `Versioning` và `SSE-S3 AES-256` trước khi ghi object, do SSE-S3 không mã hóa ngược dữ liệu cũ) → `aws cloudformation deploy` thuộc mô hình **Continuous Delivery bán tự động qua CLI**. Template `infra/template.yaml` sử dụng **6/9 mục** chuẩn CloudFormation (`AWSTemplateFormatVersion`, `Description`, `Parameters`, `Conditions`, `Resources` với `DependsOn`, `Outputs`); chưa dùng `Metadata`, `Mappings` (chỉ 1 Region `us-east-1`) và `Transform` (không dùng AWS SAM / CodePipeline vì terminal Learner Lab thiếu `sam` CLI và quy định Lab không cho phép tạo mới IAM service role/execution role).
+> **Ghi chú mô hình IaC & Triển khai (*Modules 3 & 13*):** Quy trình `npm test` → đóng gói `.zip` (băm SHA-256) → upload S3 (bật sẵn `Versioning` và `SSE-S3 AES-256` trước khi ghi object, do SSE-S3 không mã hóa ngược dữ liệu cũ) → `aws cloudformation deploy` là quy trình **scripted build–test–deploy chạy tay qua CLI**. Template `infra/template.yaml` sử dụng **6/9 mục** chuẩn CloudFormation (`AWSTemplateFormatVersion`, `Description`, `Parameters`, `Conditions`, `Resources` với `DependsOn`, `Outputs`); chưa dùng `Metadata`, `Mappings` (chỉ 1 Region `us-east-1`) và `Transform` (không dùng AWS SAM / CodePipeline vì terminal Learner Lab thiếu `sam` CLI và quy định Lab không cho phép tạo mới IAM service role/execution role).
 
 ---
 
