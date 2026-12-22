@@ -21,7 +21,6 @@ export function publishGatewayMetrics({
       CloudWatchMetrics: [
         {
           Namespace: NAMESPACE,
-          // Phát đồng thời theo từng Class và tổng hợp ([]) cho Dashboard Metric Math
           Dimensions: [["Class"], []],
           Metrics: [
             { Name: "SuccessCount", Unit: "Count" },
@@ -32,7 +31,6 @@ export function publishGatewayMetrics({
         },
         {
           Namespace: NAMESPACE,
-          // Tách riêng theo Class để không trùng với Mock429Count ([]) của Mock API
           Dimensions: [["Class"]],
           Metrics: [{ Name: "Mock429Count", Unit: "Count" }],
         },

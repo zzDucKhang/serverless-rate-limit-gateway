@@ -1,15 +1,19 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Calling Rate-Limited External APIs with Priority Queues and Token Bucket
-  (Architecture v2.1 - PA4 Hardened | Account 381491897911 | us-east-1)
+  (Architecture v3 Final | Account 381491897911 | us-east-1)
 
 Parameters:
+  EnvPrefix:
+    Type: String
+    Default: rlg
+    Description: Resource name prefix for stack isolation
   ArtifactsBucket:
     Type: String
     Default: rate-limit-gateway-24110239-us-east-1
   LambdaZipKey:
     Type: String
-    Default: builds/gateway-v2.zip
+    Default: builds/gateway-v3.zip
   LambdaRuntime:
     Type: String
     Default: nodejs22.x
@@ -22,12 +26,29 @@ Parameters:
   AgingThresholdMs:
     Type: Number
     Default: 15000
+  SsmCacheTtlMs:
+    Type: Number
+    Default: 300000
+  Cb5xxThreshold:
+    Type: Number
+    Default: 3
   RequireIngressApiKey:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+  EnableApiAccessLog:
     Type: String
     Default: "false"
     AllowedValues:
       - "true"
       - "false"
+    Description: Enable JSON Access Logging on API GW stage prod (requires account-level CloudWatchRoleArn)
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for SNS alarm subscription (requires ConfirmSubscription)
   ProjectTag:
     Type: String
     Default: rate-limited-api-gateway
@@ -38,13 +59,17 @@ Parameters:
 Conditions:
   EnforceApiKey: !Equals [!Ref RequireIngressApiKey, "true"]
   OpenIngress: !Not [!Condition EnforceApiKey]
+  UseApiAccessLog: !Equals [!Ref EnableApiAccessLog, "true"]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Resources:
-  # ==================== 1. SQS PRIORITY QUEUES & DLQs ====================
+  # ===========================================================================
+  # 1. Amazon SQS (Main Queues + DLQs + HTTPS-only QueuePolicy)
+  # ===========================================================================
   HighPriorityDLQ:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: rlg-high-priority-dlq
+      QueueName: !Sub "${EnvPrefix}-high-priority-dlq"
       MessageRetentionPeriod: 1209600
       SqsManagedSseEnabled: true
       Tags:
@@ -56,7 +81,7 @@ Resources:
   LowPriorityDLQ:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: rlg-low-priority-dlq
+      QueueName: !Sub "${EnvPrefix}-low-priority-dlq"
       MessageRetentionPeriod: 1209600
       SqsManagedSseEnabled: true
       Tags:
@@ -68,7 +93,7 @@ Resources:
   HighPriorityQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: rlg-high-priority-queue
+      QueueName: !Sub "${EnvPrefix}-high-priority-queue"
       VisibilityTimeout: 180
       ReceiveMessageWaitTimeSeconds: 10
       SqsManagedSseEnabled: true
@@ -84,7 +109,7 @@ Resources:
   LowPriorityQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: rlg-low-priority-queue
+      QueueName: !Sub "${EnvPrefix}-low-priority-queue"
       VisibilityTimeout: 180
       ReceiveMessageWaitTimeSeconds: 10
       SqsManagedSseEnabled: true
@@ -97,7 +122,33 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
-  # ==================== 2. DYNAMODB TABLES (ON-DEMAND) ====================
+  GatewayQueuesPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref HighPriorityQueue
+        - !Ref LowPriorityQueue
+        - !Ref HighPriorityDLQ
+        - !Ref LowPriorityDLQ
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "sqs:*"
+            Resource:
+              - !GetAtt HighPriorityQueue.Arn
+              - !GetAtt LowPriorityQueue.Arn
+              - !GetAtt HighPriorityDLQ.Arn
+              - !GetAtt LowPriorityDLQ.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # ===========================================================================
+  # 2. Amazon DynamoDB (On-Demand | 3 Tables)
+  # ===========================================================================
   TokenBucketTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -155,11 +206,13 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
-  # ==================== 3. CLOUDWATCH LOG GROUPS (7-DAY RETENTION) ====================
+  # ===========================================================================
+  # 3. CloudWatch Log Groups (Retention: 7 days)
+  # ===========================================================================
   ProducerLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/lambda/rlg-producer
+      LogGroupName: !Sub "/aws/lambda/${EnvPrefix}-producer"
       RetentionInDays: 7
       Tags:
         - Key: Project
@@ -170,7 +223,7 @@ Resources:
   ConsumerHighLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/lambda/rlg-consumer-high
+      LogGroupName: !Sub "/aws/lambda/${EnvPrefix}-consumer-high"
       RetentionInDays: 7
       Tags:
         - Key: Project
@@ -181,7 +234,7 @@ Resources:
   ConsumerLowLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/lambda/rlg-consumer-low
+      LogGroupName: !Sub "/aws/lambda/${EnvPrefix}-consumer-low"
       RetentionInDays: 7
       Tags:
         - Key: Project
@@ -192,7 +245,7 @@ Resources:
   MockApiLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /aws/lambda/rlg-mock-api
+      LogGroupName: !Sub "/aws/lambda/${EnvPrefix}-mock-api"
       RetentionInDays: 7
       Tags:
         - Key: Project
@@ -200,15 +253,29 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
-  # ==================== 4. LAMBDA FUNCTIONS (TOTAL RESERVED = 10) ====================
+  IngressAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: UseApiAccessLog
+    Properties:
+      LogGroupName: !Sub "/aws/apigateway/${EnvPrefix}-ingress-gateway-api-prod"
+      RetentionInDays: 7
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  # ===========================================================================
+  # 4. Simulated External System (HTTP API v2 + Stateless Lambda Mock API)
+  # ===========================================================================
   MockApiFunction:
     Type: AWS::Lambda::Function
     DependsOn: MockApiLogGroup
     Properties:
-      FunctionName: rlg-mock-api
+      FunctionName: !Sub "${EnvPrefix}-mock-api"
       Runtime: !Ref LambdaRuntime
       Handler: src/mock-api/index.handler
-      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
       Timeout: 10
       MemorySize: 256
       ReservedConcurrentExecutions: 2
@@ -221,6 +288,7 @@ Resources:
         Variables:
           MOCK_WINDOW_TABLE: !Ref MockRateWindowTable
           MOCK_API_KEY_PARAM: !Ref MockApiKeyParamName
+          SSM_CACHE_TTL_MS: !Ref SsmCacheTtlMs
           MAX_RPS: "5"
           METRICS_NAMESPACE: RateLimitedGateway
       Tags:
@@ -232,7 +300,7 @@ Resources:
   MockHttpApi:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: rlg-mock-third-party-api
+      Name: !Sub "${EnvPrefix}-mock-third-party-api"
       ProtocolType: HTTP
       Tags:
         Project: !Ref ProjectTag
@@ -251,7 +319,7 @@ Resources:
     Properties:
       ApiId: !Ref MockHttpApi
       RouteKey: POST /external/v1/notify
-      Target: !Sub integrations/${MockHttpIntegration}
+      Target: !Sub "integrations/${MockHttpIntegration}"
 
   MockHttpStage:
     Type: AWS::ApiGatewayV2::Stage
@@ -259,6 +327,9 @@ Resources:
       ApiId: !Ref MockHttpApi
       StageName: $default
       AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
       Tags:
         Project: !Ref ProjectTag
         Owner: !Ref OwnerTag
@@ -269,16 +340,19 @@ Resources:
       FunctionName: !Ref MockApiFunction
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MockHttpApi}/*
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MockHttpApi}/*"
 
+  # ===========================================================================
+  # 5. Gateway Lambda Functions & SQS Event Source Mappings (Total RC = 10/10)
+  # ===========================================================================
   ProducerFunction:
     Type: AWS::Lambda::Function
     DependsOn: ProducerLogGroup
     Properties:
-      FunctionName: rlg-producer
+      FunctionName: !Sub "${EnvPrefix}-producer"
       Runtime: !Ref LambdaRuntime
       Handler: src/producer/index.handler
-      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
       Timeout: 10
       MemorySize: 256
       ReservedConcurrentExecutions: 4
@@ -292,6 +366,7 @@ Resources:
           HIGH_QUEUE_URL: !Ref HighPriorityQueue
           LOW_QUEUE_URL: !Ref LowPriorityQueue
           DEFAULT_MESSAGE_TTL_SEC: "600"
+          MAX_MESSAGE_TTL_SEC: "86400"
       Tags:
         - Key: Project
           Value: !Ref ProjectTag
@@ -302,10 +377,10 @@ Resources:
     Type: AWS::Lambda::Function
     DependsOn: ConsumerHighLogGroup
     Properties:
-      FunctionName: rlg-consumer-high
+      FunctionName: !Sub "${EnvPrefix}-consumer-high"
       Runtime: !Ref LambdaRuntime
       Handler: src/consumer/index.handler
-      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
       Timeout: 30
       MemorySize: 256
       ReservedConcurrentExecutions: 2
@@ -319,9 +394,11 @@ Resources:
           QUEUE_ROLE: high
           BUCKET_TABLE_NAME: !Ref TokenBucketTable
           IDEMPOTENCY_TABLE_NAME: !Ref IdempotencyTable
-          MOCK_API_URL: !Sub https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify
+          MOCK_API_URL: !Sub "https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify"
           MOCK_API_KEY_PARAM: !Ref MockApiKeyParamName
+          SSM_CACHE_TTL_MS: !Ref SsmCacheTtlMs
           AGING_THRESHOLD_MS: !Ref AgingThresholdMs
+          CB_5XX_THRESHOLD: !Ref Cb5xxThreshold
           GUARD_START_MS: "850"
           HIGH_IDLE_MS: "1100"
           METRICS_NAMESPACE: RateLimitedGateway
@@ -335,10 +412,10 @@ Resources:
     Type: AWS::Lambda::Function
     DependsOn: ConsumerLowLogGroup
     Properties:
-      FunctionName: rlg-consumer-low
+      FunctionName: !Sub "${EnvPrefix}-consumer-low"
       Runtime: !Ref LambdaRuntime
       Handler: src/consumer/index.handler
-      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
       Timeout: 30
       MemorySize: 256
       ReservedConcurrentExecutions: 2
@@ -352,9 +429,11 @@ Resources:
           QUEUE_ROLE: low
           BUCKET_TABLE_NAME: !Ref TokenBucketTable
           IDEMPOTENCY_TABLE_NAME: !Ref IdempotencyTable
-          MOCK_API_URL: !Sub https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify
+          MOCK_API_URL: !Sub "https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify"
           MOCK_API_KEY_PARAM: !Ref MockApiKeyParamName
+          SSM_CACHE_TTL_MS: !Ref SsmCacheTtlMs
           AGING_THRESHOLD_MS: !Ref AgingThresholdMs
+          CB_5XX_THRESHOLD: !Ref Cb5xxThreshold
           GUARD_START_MS: "850"
           HIGH_IDLE_MS: "1100"
           METRICS_NAMESPACE: RateLimitedGateway
@@ -364,7 +443,6 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
-  # ==================== 5. SQS EVENT SOURCE MAPPINGS ====================
   HighQueueEventSourceMapping:
     Type: AWS::Lambda::EventSourceMapping
     Properties:
@@ -389,11 +467,13 @@ Resources:
       ScalingConfig:
         MaximumConcurrency: 2
 
-  # ==================== 6. INGRESS REST API GATEWAY + USAGE PLAN ====================
+  # ===========================================================================
+  # 6. Amazon API Gateway (REST API Ingress + RequestValidator + Usage Plan)
+  # ===========================================================================
   IngressRestApi:
     Type: AWS::ApiGateway::RestApi
     Properties:
-      Name: rlg-ingress-gateway-api
+      Name: !Sub "${EnvPrefix}-ingress-gateway-api"
       EndpointConfiguration:
         Types:
           - REGIONAL
@@ -402,6 +482,38 @@ Resources:
           Value: !Ref ProjectTag
         - Key: Owner
           Value: !Ref OwnerTag
+
+  IngressRequestModel:
+    Type: AWS::ApiGateway::Model
+    Properties:
+      RestApiId: !Ref IngressRestApi
+      Name: DispatchRequestModel
+      ContentType: application/json
+      Schema:
+        $schema: "http://json-schema.org/draft-04/schema#"
+        title: DispatchRequest
+        type: object
+        properties:
+          requestId:
+            type: string
+            minLength: 1
+            maxLength: 128
+          targetEndpoint:
+            type: string
+          ttlSeconds:
+            type: number
+            minimum: 1
+            maximum: 86400
+          payload:
+            type: object
+
+  IngressRequestValidator:
+    Type: AWS::ApiGateway::RequestValidator
+    Properties:
+      RestApiId: !Ref IngressRestApi
+      Name: !Sub "${EnvPrefix}-dispatch-body-validator"
+      ValidateRequestBody: true
+      ValidateRequestParameters: false
 
   V1Resource:
     Type: AWS::ApiGateway::Resource
@@ -425,10 +537,13 @@ Resources:
       HttpMethod: POST
       AuthorizationType: NONE
       ApiKeyRequired: !If [EnforceApiKey, true, false]
+      RequestValidatorId: !Ref IngressRequestValidator
+      RequestModels:
+        application/json: !Ref IngressRequestModel
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ProducerFunction.Arn}/invocations
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ProducerFunction.Arn}/invocations"
 
   ProducerApiPermission:
     Type: AWS::Lambda::Permission
@@ -436,24 +551,23 @@ Resources:
       FunctionName: !Ref ProducerFunction
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressRestApi}/*/POST/v1/dispatch
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${IngressRestApi}/*/POST/v1/dispatch"
 
-  # Tách 2 Deployment theo điều kiện để tự redeploy stage prod khi bật API Key ở Tuần 3
-  IngressDeploymentOpen:
+  IngressDeploymentV3Open:
     Type: AWS::ApiGateway::Deployment
     Condition: OpenIngress
     DependsOn: DispatchPostMethod
     Properties:
       RestApiId: !Ref IngressRestApi
-      Description: Open ingress deployment (Week 2)
+      Description: Open ingress deployment v3 (RequestValidator enabled)
 
-  IngressDeploymentSecured:
+  IngressDeploymentV3Secured:
     Type: AWS::ApiGateway::Deployment
     Condition: EnforceApiKey
     DependsOn: DispatchPostMethod
     Properties:
       RestApiId: !Ref IngressRestApi
-      Description: Secured API Key deployment (Week 3)
+      Description: Secured x-api-key deployment v3 (RequestValidator enabled)
 
   IngressStage:
     Type: AWS::ApiGateway::Stage
@@ -461,15 +575,20 @@ Resources:
       RestApiId: !Ref IngressRestApi
       DeploymentId: !If
         - EnforceApiKey
-        - !Ref IngressDeploymentSecured
-        - !Ref IngressDeploymentOpen
+        - !Ref IngressDeploymentV3Secured
+        - !Ref IngressDeploymentV3Open
       StageName: prod
       TracingEnabled: true
+      AccessLogSetting: !If
+        - UseApiAccessLog
+        - DestinationArn: !GetAtt IngressAccessLogGroup.Arn
+          Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","httpMethod":"$context.httpMethod","resourcePath":"$context.resourcePath","status":"$context.status","responseLatencyMs":"$context.responseLatency","integrationLatencyMs":"$context.integrationLatency","apiKeyId":"$context.identity.apiKeyId","error":"$context.error.message"}'
+        - !Ref "AWS::NoValue"
       MethodSettings:
         - ResourcePath: "/*"
           HttpMethod: "*"
-          ThrottlingRateLimit: 20
-          ThrottlingBurstLimit: 40
+          ThrottlingRateLimit: 40
+          ThrottlingBurstLimit: 80
       Tags:
         - Key: Project
           Value: !Ref ProjectTag
@@ -480,7 +599,7 @@ Resources:
     Type: AWS::ApiGateway::ApiKey
     DependsOn: IngressStage
     Properties:
-      Name: rlg-internal-client-key
+      Name: !Sub "${EnvPrefix}-internal-client-key"
       Enabled: true
       Tags:
         - Key: Project
@@ -492,7 +611,7 @@ Resources:
     Type: AWS::ApiGateway::UsagePlan
     DependsOn: IngressStage
     Properties:
-      UsagePlanName: rlg-standard-usage-plan
+      UsagePlanName: !Sub "${EnvPrefix}-standard-usage-plan"
       ApiStages:
         - ApiId: !Ref IngressRestApi
           Stage: prod
@@ -512,28 +631,67 @@ Resources:
       KeyType: API_KEY
       UsagePlanId: !Ref GatewayUsagePlan
 
-  # ==================== 7. CLOUDWATCH DASHBOARD, ALARMS & SNS ====================
+  # ===========================================================================
+  # 7. Amazon SNS (Topic + TopicPolicy + Optional Email Subscription)
+  # ===========================================================================
   AlertsTopic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: rlg-gateway-alerts
+      TopicName: !Sub "${EnvPrefix}-gateway-alerts"
       Tags:
         - Key: Project
           Value: !Ref ProjectTag
         - Key: Owner
           Value: !Ref OwnerTag
 
+  AlertsTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlertsTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudWatchAlarmsPublish
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: "sns:Publish"
+            Resource: !Ref AlertsTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref "AWS::AccountId"
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "sns:*"
+            Resource: !Ref AlertsTopic
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ===========================================================================
+  # 8. Amazon CloudWatch Alarms (Tagged, DLQ Statistic=Maximum) & Dashboard
+  # ===========================================================================
   HighDlqNotEmptyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: rlg-high-dlq-messages-detected
+      AlarmName: !Sub "${EnvPrefix}-high-dlq-messages-detected"
       AlarmDescription: Alert when failed messages land in High Priority DLQ
       Namespace: AWS/SQS
       MetricName: ApproximateNumberOfMessagesVisible
       Dimensions:
         - Name: QueueName
           Value: !GetAtt HighPriorityDLQ.QueueName
-      Statistic: Sum
+      Statistic: Maximum
       Period: 60
       EvaluationPeriods: 1
       Threshold: 0
@@ -541,18 +699,23 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions:
         - !Ref AlertsTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
 
   LowDlqNotEmptyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: rlg-low-dlq-messages-detected
+      AlarmName: !Sub "${EnvPrefix}-low-dlq-messages-detected"
       AlarmDescription: Alert when failed messages land in Low Priority DLQ
       Namespace: AWS/SQS
       MetricName: ApproximateNumberOfMessagesVisible
       Dimensions:
         - Name: QueueName
           Value: !GetAtt LowPriorityDLQ.QueueName
-      Statistic: Sum
+      Statistic: Maximum
       Period: 60
       EvaluationPeriods: 1
       Threshold: 0
@@ -560,11 +723,16 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions:
         - !Ref AlertsTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
 
   Mock429ExceededAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: rlg-mock-429-detected
+      AlarmName: !Sub "${EnvPrefix}-mock-429-detected"
       AlarmDescription: Alert when Mock Third-Party API returns HTTP 429
       Namespace: RateLimitedGateway
       MetricName: Mock429Count
@@ -576,11 +744,21 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions:
         - !Ref AlertsTopic
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
 
   GatewayDashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardName: RateLimitedApiGateway-Dashboard
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
       DashboardBody: !Sub |
         {
           "widgets": [
@@ -588,11 +766,11 @@ Resources:
               "type": "metric",
               "x": 0, "y": 0, "width": 12, "height": 6,
               "properties": {
-                "title": "Mock API Observed RPS (Hard Limit <= 5 req/s) & 429 Count",
+                "title": "Mock API Attempted RPS (Hard Limit <= 5 req/s) & 429 Count",
                 "region": "${AWS::Region}",
                 "period": 60,
                 "metrics": [
-                  [ "RateLimitedGateway", "MockObservedRps", { "stat": "Maximum", "label": "Max Observed RPS" } ],
+                  [ "RateLimitedGateway", "MockObservedRps", { "stat": "Maximum", "label": "Max Attempted RPS" } ],
                   [ ".", "Mock429Count", { "stat": "Sum", "label": "429 Throttled Count" } ]
                 ]
               }
@@ -615,11 +793,11 @@ Resources:
               "type": "metric",
               "x": 0, "y": 6, "width": 12, "height": 6,
               "properties": {
-                "title": "Gateway Success Rate (%) via Metric Math",
+                "title": "Gateway Success Rate (%) via Metric Math (omits when no traffic)",
                 "region": "${AWS::Region}",
                 "period": 60,
                 "metrics": [
-                  [ { "expression": "IF((m_succ + m_fail) > 0, 100 * m_succ / (m_succ + m_fail), 100)", "label": "Gateway Success Rate (%)", "id": "sr" } ],
+                  [ { "expression": "100 * m_succ / (m_succ + m_fail)", "label": "Gateway Success Rate (%)", "id": "sr" } ],
                   [ "RateLimitedGateway", "SuccessCount", { "stat": "Sum", "id": "m_succ", "visible": false } ],
                   [ ".", "FailCount", { "stat": "Sum", "id": "m_fail", "visible": false } ]
                 ]
@@ -629,15 +807,16 @@ Resources:
               "type": "metric",
               "x": 12, "y": 6, "width": 12, "height": 6,
               "properties": {
-                "title": "SQS Queue Depth, DLQ & Oldest Message Age",
+                "title": "SQS Queue Depth, DLQ & Oldest Message Age (High & Low)",
                 "region": "${AWS::Region}",
                 "period": 60,
                 "metrics": [
-                  [ "AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${HighPriorityQueue.QueueName}" ],
-                  [ "...", "${LowPriorityQueue.QueueName}" ],
-                  [ "...", "${HighPriorityDLQ.QueueName}" ],
-                  [ "...", "${LowPriorityDLQ.QueueName}" ],
-                  [ ".", "ApproximateAgeOfOldestMessage", "QueueName", "${LowPriorityQueue.QueueName}" ]
+                  [ "AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${HighPriorityQueue.QueueName}", { "stat": "Maximum" } ],
+                  [ "...", "${LowPriorityQueue.QueueName}", { "stat": "Maximum" } ],
+                  [ "...", "${HighPriorityDLQ.QueueName}", { "stat": "Maximum" } ],
+                  [ "...", "${LowPriorityDLQ.QueueName}", { "stat": "Maximum" } ],
+                  [ ".", "ApproximateAgeOfOldestMessage", "QueueName", "${HighPriorityQueue.QueueName}", { "stat": "Maximum", "yAxis": "right" } ],
+                  [ "...", "${LowPriorityQueue.QueueName}", { "stat": "Maximum", "yAxis": "right" } ]
                 ]
               }
             },
@@ -645,14 +824,15 @@ Resources:
               "type": "metric",
               "x": 0, "y": 12, "width": 24, "height": 6,
               "properties": {
-                "title": "API Gateway Ingress (Count, 4XXError, 5XXError, Latency)",
+                "title": "API Gateway Ingress (Count, 4XX/5XX, Latency & IntegrationLatency)",
                 "region": "${AWS::Region}",
                 "period": 60,
                 "metrics": [
-                  [ "AWS/ApiGateway", "Count", "ApiName", "rlg-ingress-gateway-api", "Stage", "prod", { "stat": "Sum" } ],
+                  [ "AWS/ApiGateway", "Count", "ApiName", "${EnvPrefix}-ingress-gateway-api", "Stage", "prod", { "stat": "Sum" } ],
                   [ ".", "4XXError", ".", ".", ".", ".", { "stat": "Sum" } ],
                   [ ".", "5XXError", ".", ".", ".", ".", { "stat": "Sum" } ],
-                  [ ".", "Latency", ".", ".", ".", ".", { "stat": "Average", "yAxis": "right" } ]
+                  [ ".", "Latency", ".", ".", ".", ".", { "stat": "Average", "yAxis": "right" } ],
+                  [ ".", "IntegrationLatency", ".", ".", ".", ".", { "stat": "Average", "yAxis": "right" } ]
                 ]
               }
             }
@@ -662,13 +842,19 @@ Resources:
 Outputs:
   DispatchEndpointUrl:
     Description: Public HTTPS endpoint for POST /v1/dispatch
-    Value: !Sub https://${IngressRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/v1/dispatch
+    Value: !Sub "https://${IngressRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/v1/dispatch"
   MockApiEndpointUrl:
     Description: Mock Third-Party API endpoint (protected by X-Mock-Api-Key)
-    Value: !Sub https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify
+    Value: !Sub "https://${MockHttpApi}.execute-api.${AWS::Region}.amazonaws.com/external/v1/notify"
   IngressApiKeyId:
-    Description: API Key ID for Week 3 x-api-key authentication
+    Description: API Key ID for x-api-key header on Ingress API Gateway
     Value: !Ref GatewayClientApiKey
   AlertsTopicArn:
-    Description: SNS Topic ARN for subscribing email alerts
+    Description: SNS Topic ARN for CloudWatch Alarms
     Value: !Ref AlertsTopic
+  HighPriorityDlqUrl:
+    Description: High Priority DLQ URL
+    Value: !Ref HighPriorityDLQ
+  LowPriorityDlqUrl:
+    Description: Low Priority DLQ URL
+    Value: !Ref LowPriorityDLQ

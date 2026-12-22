@@ -1,9 +1,14 @@
 import {
   classifyMessage,
   tryAcquireTokenFromDynamoDB,
-  tripCircuitBreakerInDynamoDB,
+  recordUpstreamFailureInDynamoDB,
+  resetConsecutiveFailuresInDynamoDB,
+  DEFAULT_CB_5XX_THRESHOLD,
 } from "../shared/rate-limiters/token-bucket.mjs";
-import { isSupportedService, getServiceConfig } from "../shared/service-registry.mjs";
+import {
+  isSupportedService,
+  getServiceConfig,
+} from "../shared/service-registry.mjs";
 import { publishGatewayMetrics } from "../shared/metrics.mjs";
 import { getMockApiKey } from "../shared/ssm-cache.mjs";
 
@@ -16,23 +21,33 @@ async function getAwsClients() {
       import("@aws-sdk/lib-dynamodb"),
       import("@aws-sdk/client-sqs"),
     ]).then(([ddbMod, docMod, sqsMod]) => ({
-      ddbClient: docMod.DynamoDBDocumentClient.from(new ddbMod.DynamoDBClient({})),
+      ddbClient: docMod.DynamoDBDocumentClient.from(
+        new ddbMod.DynamoDBClient({ maxAttempts: 2 })
+      ),
       PutCommand: docMod.PutCommand,
       UpdateCommand: docMod.UpdateCommand,
       DeleteCommand: docMod.DeleteCommand,
-      sqsClient: new sqsMod.SQSClient({}),
+      sqsClient: new sqsMod.SQSClient({ maxAttempts: 2 }),
       ChangeMessageVisibilityCommand: sqsMod.ChangeMessageVisibilityCommand,
-      ChangeMessageVisibilityBatchCommand: sqsMod.ChangeMessageVisibilityBatchCommand,
+      ChangeMessageVisibilityBatchCommand:
+        sqsMod.ChangeMessageVisibilityBatchCommand,
     }));
   }
   return awsClientsPromise;
 }
 
-const BUCKET_TABLE_NAME = process.env.BUCKET_TABLE_NAME || "rate-limit-token-bucket";
-const IDEMPOTENCY_TABLE_NAME = process.env.IDEMPOTENCY_TABLE_NAME || "gateway-idempotency";
+const QUEUE_ROLE = process.env.QUEUE_ROLE || "unknown";
+const BUCKET_TABLE_NAME =
+  process.env.BUCKET_TABLE_NAME || "rate-limit-token-bucket";
+const IDEMPOTENCY_TABLE_NAME =
+  process.env.IDEMPOTENCY_TABLE_NAME || "gateway-idempotency";
 const MOCK_API_URL = process.env.MOCK_API_URL || "";
 const AGING_THRESHOLD_MS = Number(process.env.AGING_THRESHOLD_MS || 15000);
+const CB_5XX_THRESHOLD = Number(
+  process.env.CB_5XX_THRESHOLD || DEFAULT_CB_5XX_THRESHOLD
+);
 const SAFETY_MARGIN_MS = 8000;
+const STALE_LOCK_MS = 60000; // Invariant: staleLock (60s) > Lambda Timeout (30s)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,29 +57,81 @@ function queueArnToUrl(arn) {
   return `https://sqs.${parts[3]}.amazonaws.com/${parts[4]}/${parts[5]}`;
 }
 
+export function sortAndParseRecords(records, awsRequestId = "local") {
+  const validItems = [];
+  for (const record of records) {
+    let envelope;
+    try {
+      envelope = JSON.parse(record.body);
+    } catch {
+      console.error(
+        JSON.stringify({
+          event: "MALFORMED_SQS_JSON",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          messageId: record.messageId,
+        })
+      );
+      continue;
+    }
+
+    if (
+      !envelope ||
+      typeof envelope !== "object" ||
+      typeof envelope.requestId !== "string" ||
+      !envelope.requestId.trim()
+    ) {
+      console.error(
+        JSON.stringify({
+          event: "INVALID_SQS_ENVELOPE",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          messageId: record.messageId,
+        })
+      );
+      continue;
+    }
+
+    validItems.push({ record, envelope });
+  }
+
+  // Step 6.0: Sort batch by enqueuedAtMs ASC to prevent head-of-line blocking
+  validItems.sort(
+    (a, b) =>
+      (Number(a.envelope.enqueuedAtMs) || 0) -
+      (Number(b.envelope.enqueuedAtMs) || 0)
+  );
+  return validItems;
+}
+
 async function claimIdempotency(requestId) {
   if (!IDEMPOTENCY_TABLE_NAME) return true;
   const { ddbClient, PutCommand } = await getAwsClients();
   const nowMs = Date.now();
-  const ttlEpoch = Math.floor(nowMs / 1000) + 86400; // 24h
-  const staleThresholdMs = nowMs - 60000; // Thu hồi lock nếu IN_FLIGHT treo > 60s
+  const nowSec = Math.floor(nowMs / 1000);
+  const ttlEpoch = nowSec + 86400;
+  const staleThresholdMs = nowMs - STALE_LOCK_MS;
+
   try {
-    await ddbClient.send(new PutCommand({
-      TableName: IDEMPOTENCY_TABLE_NAME,
-      Item: {
-        request_id: requestId,
-        status: "IN_FLIGHT",
-        updated_at_ms: nowMs,
-        ttl_epoch: ttlEpoch,
-      },
-      ConditionExpression:
-        "attribute_not_exists(request_id) OR (#st = :inFlight AND updated_at_ms < :staleMs)",
-      ExpressionAttributeNames: { "#st": "status" },
-      ExpressionAttributeValues: {
-        ":inFlight": "IN_FLIGHT",
-        ":staleMs": staleThresholdMs,
-      },
-    }));
+    await ddbClient.send(
+      new PutCommand({
+        TableName: IDEMPOTENCY_TABLE_NAME,
+        Item: {
+          request_id: requestId,
+          status: "IN_FLIGHT",
+          updated_at_ms: nowMs,
+          ttl_epoch: ttlEpoch,
+        },
+        ConditionExpression:
+          "attribute_not_exists(request_id) OR (#st = :inFlight AND updated_at_ms < :staleMs) OR (attribute_exists(ttl_epoch) AND ttl_epoch <= :nowSec)",
+        ExpressionAttributeNames: { "#st": "status" },
+        ExpressionAttributeValues: {
+          ":inFlight": "IN_FLIGHT",
+          ":staleMs": staleThresholdMs,
+          ":nowSec": nowSec,
+        },
+      })
+    );
     return true;
   } catch (err) {
     if (err.name === "ConditionalCheckFailedException") return false;
@@ -86,7 +153,7 @@ async function markIdempotencyStatus(requestId, status) {
       })
     );
   } catch {
-    // Không chặn luồng chính nếu cập nhật trạng thái lỗi
+    // Non-fatal; TTL will clean up
   }
 }
 
@@ -101,11 +168,11 @@ async function releaseIdempotency(requestId) {
       })
     );
   } catch {
-    // Bỏ qua lỗi dọn khóa
+    // Non-fatal; staleLock (60s) allows reclaim
   }
 }
 
-async function postponeVisibility(queueUrl, receiptHandle, delaySec) {
+async function postponeVisibility(queueUrl, receiptHandle, delaySec, awsRequestId) {
   if (!queueUrl || !receiptHandle) return;
   const { sqsClient, ChangeMessageVisibilityCommand } = await getAwsClients();
   try {
@@ -116,18 +183,26 @@ async function postponeVisibility(queueUrl, receiptHandle, delaySec) {
         VisibilityTimeout: Math.max(1, Math.round(delaySec)),
       })
     );
-  } catch {
-    // Bỏ qua nếu receipt handle hết hạn
+  } catch (err) {
+    // Falls back to queue default VisibilityTimeout=180s
+    console.warn(
+      JSON.stringify({
+        event: "CHANGE_VISIBILITY_FAILED",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+        error: err.message,
+      })
+    );
   }
 }
 
-async function postponeBatchVisibility(records, delaySec) {
+async function postponeBatchVisibility(records, delaySec, awsRequestId) {
   if (!records.length) return;
   const queueUrl = queueArnToUrl(records[0].eventSourceARN);
   if (!queueUrl) return;
   const { sqsClient, ChangeMessageVisibilityBatchCommand } = await getAwsClients();
   try {
-    await sqsClient.send(
+    const res = await sqsClient.send(
       new ChangeMessageVisibilityBatchCommand({
         QueueUrl: queueUrl,
         Entries: records.map((r) => ({
@@ -137,62 +212,159 @@ async function postponeBatchVisibility(records, delaySec) {
         })),
       })
     );
-  } catch {
-    // Bỏ qua nếu batch thất bại
+    if (res?.Failed?.length) {
+      console.warn(
+        JSON.stringify({
+          event: "CHANGE_VISIBILITY_BATCH_PARTIAL_FAILURE",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          failed: res.Failed,
+        })
+      );
+    }
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        event: "CHANGE_VISIBILITY_BATCH_FAILED",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+        error: err.message,
+      })
+    );
   }
 }
 
-async function executeExternalCall(record, envelope, msgClass, apiKey) {
+async function postToMockApi(envelope, keyToUse) {
+  return fetch(MOCK_API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Request-Id": envelope.requestId,
+      "X-Mock-Api-Key": keyToUse,
+    },
+    body: JSON.stringify(envelope.payload),
+    signal: AbortSignal.timeout(4000),
+  });
+}
+
+async function executeExternalCall(
+  record,
+  envelope,
+  msgClass,
+  awsRequestId
+) {
   const queueUrl = queueArnToUrl(record.eventSourceARN);
   const receiveCount = Number(record.attributes?.ApproximateReceiveCount || 1);
 
   try {
-    const res = await fetch(MOCK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Request-Id": envelope.requestId,
-        "X-Mock-Api-Key": apiKey,
-      },
-      body: JSON.stringify(envelope.payload),
-      signal: AbortSignal.timeout(4000),
-    });
+    // Hit RAM cache (~0ms normally); picks up refreshed key immediately if another in-flight request rotated it
+    const keyToUse = await getMockApiKey();
+    let res = await postToMockApi(envelope, keyToUse);
 
-    // Luôn tiêu thụ body để giải phóng socket pool
+    // Branch C (Steps 9c–11c'): 401/403 -> forceRefresh SSM cache & retry 1x
+    if (res.status === 401 || res.status === 403) {
+      await res.text().catch(() => "");
+      console.warn(
+        JSON.stringify({
+          event: "AUTH_ERROR_FORCE_REFRESH_SSM",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          status: res.status,
+          requestId: envelope.requestId,
+        })
+      );
+
+      const refreshedKey = await getMockApiKey({ forceRefresh: true });
+      res = await postToMockApi(envelope, refreshedKey);
+
+      if (res.status === 401 || res.status === 403) {
+        await res.text().catch(() => "");
+        const latencyMs = Date.now() - envelope.enqueuedAtMs;
+        // 11c: Release IN_FLIGHT lock (do NOT drop valid message as DROPPED_4xx)
+        await releaseIdempotency(envelope.requestId);
+        const backoffSec =
+          Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
+        await postponeVisibility(
+          queueUrl,
+          record.receiptHandle,
+          backoffSec,
+          awsRequestId
+        );
+        console.error(
+          JSON.stringify({
+            event: "AUTH_ERROR_AFTER_KEY_REFRESH",
+            queueRole: QUEUE_ROLE,
+            awsRequestId,
+            status: res.status,
+            requestId: envelope.requestId,
+          })
+        );
+        publishGatewayMetrics({
+          priorityClass: msgClass,
+          isSuccess: false,
+          latencyMs,
+        });
+        return { retry: true, messageId: record.messageId };
+      }
+    }
+
     await res.text().catch(() => "");
     const latencyMs = Date.now() - envelope.enqueuedAtMs;
 
+    // Branch A (Steps 9a–11a): 2xx Success
     if (res.status >= 200 && res.status < 300) {
-      await markIdempotencyStatus(envelope.requestId, "COMPLETED");
-      publishGatewayMetrics({ priorityClass: msgClass, isSuccess: true, latencyMs });
+      await Promise.all([
+        markIdempotencyStatus(envelope.requestId, "COMPLETED"),
+        resetConsecutiveFailuresInDynamoDB({
+          tableName: BUCKET_TABLE_NAME,
+          serviceId: envelope.serviceId,
+        }),
+      ]);
+      publishGatewayMetrics({
+        priorityClass: msgClass,
+        isSuccess: true,
+        latencyMs,
+      });
       return { retry: false, messageId: record.messageId };
     }
 
-    // Lỗi 4xx (trừ 429): lỗi client/auth -> không retry vô ích, đánh dấu DROPPED
+    // Branch D (Steps 9d–11d): 4xx non-429, non-401/403 (permanent client error)
     if (res.status >= 400 && res.status < 500 && res.status !== 429) {
       await markIdempotencyStatus(envelope.requestId, `DROPPED_${res.status}`);
       console.warn(
         JSON.stringify({
           event: "CLIENT_ERROR_DROPPED",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
           status: res.status,
           requestId: envelope.requestId,
         })
       );
-      publishGatewayMetrics({ priorityClass: msgClass, isSuccess: false, latencyMs });
+      publishGatewayMetrics({
+        priorityClass: msgClass,
+        isSuccess: false,
+        latencyMs,
+      });
       return { retry: false, messageId: record.messageId };
     }
 
-    // Lỗi tạm thời 429 / 5xx -> Nhả lock Idempotency + Mở Circuit Breaker + Backoff
+    // Branch B (Steps 9b–13b): 429 / 5xx transient error
     await releaseIdempotency(envelope.requestId);
-    const retryAfterSec = Number(res.headers.get("retry-after")) || 1;
-    await tripCircuitBreakerInDynamoDB({
+    await recordUpstreamFailureInDynamoDB({
       tableName: BUCKET_TABLE_NAME,
       serviceId: envelope.serviceId,
-      blockDurationMs: retryAfterSec * 1000,
+      isThrottled429: res.status === 429,
+      retryAfterHeader: res.headers.get("retry-after"),
+      threshold: CB_5XX_THRESHOLD,
     });
-
-    const backoffSec = Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
-    await postponeVisibility(queueUrl, record.receiptHandle, backoffSec);
+    const backoffSec =
+      Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
+    await postponeVisibility(
+      queueUrl,
+      record.receiptHandle,
+      backoffSec,
+      awsRequestId
+    );
     publishGatewayMetrics({
       priorityClass: msgClass,
       isSuccess: false,
@@ -204,18 +376,27 @@ async function executeExternalCall(record, envelope, msgClass, apiKey) {
     console.error(
       JSON.stringify({
         event: "NETWORK_OR_TIMEOUT_ERROR",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
         error: err.message,
         requestId: envelope.requestId,
       })
     );
     await releaseIdempotency(envelope.requestId);
-    await tripCircuitBreakerInDynamoDB({
+    await recordUpstreamFailureInDynamoDB({
       tableName: BUCKET_TABLE_NAME,
       serviceId: envelope.serviceId,
-      blockDurationMs: 1000,
+      isThrottled429: false,
+      threshold: CB_5XX_THRESHOLD,
     });
-    const backoffSec = Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
-    await postponeVisibility(queueUrl, record.receiptHandle, backoffSec);
+    const backoffSec =
+      Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
+    await postponeVisibility(
+      queueUrl,
+      record.receiptHandle,
+      backoffSec,
+      awsRequestId
+    );
     publishGatewayMetrics({
       priorityClass: msgClass,
       isSuccess: false,
@@ -225,24 +406,32 @@ async function executeExternalCall(record, envelope, msgClass, apiKey) {
   }
 }
 
-export const handler = async (event, context) => {
+export const handler = async (event, context = {}) => {
+  const awsRequestId = context?.awsRequestId || "local";
   const records = event?.Records || [];
   if (!records.length || !MOCK_API_URL) {
     return { batchItemFailures: [] };
   }
 
-  const apiKey = await getMockApiKey();
+  // Step 5c: Warm SSM API key cache once before batch loop (TTL 5m + in-flight dedup)
+  await getMockApiKey();
+  // Step 6.0: Parse & sort batch by enqueuedAtMs ASC
+  const validItems = sortAndParseRecords(records, awsRequestId);
+
   const inFlightPromises = [];
   const batchItemFailures = [];
 
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i];
-    let envelope;
-    try {
-      envelope = JSON.parse(record.body);
-    } catch {
-      console.error(JSON.stringify({ event: "MALFORMED_SQS_JSON", messageId: record.messageId }));
-      continue;
+  for (let i = 0; i < validItems.length; i++) {
+    const { record, envelope } = validItems[i];
+
+    // Early safety-margin check BEFORE Step 6a (do not claim lock if <= 8s left)
+    if (context.getRemainingTimeInMillis() <= SAFETY_MARGIN_MS) {
+      const unfiredRecords = validItems.slice(i).map((x) => x.record);
+      await postponeBatchVisibility(unfiredRecords, 5, awsRequestId);
+      for (const r of unfiredRecords) {
+        batchItemFailures.push({ itemIdentifier: r.messageId });
+      }
+      break;
     }
 
     const nowMs = Date.now();
@@ -252,6 +441,8 @@ export const handler = async (event, context) => {
       console.warn(
         JSON.stringify({
           event: "UNSUPPORTED_SERVICE_DROPPED",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
           serviceId: envelope.serviceId,
           requestId: envelope.requestId,
         })
@@ -260,26 +451,43 @@ export const handler = async (event, context) => {
       continue;
     }
 
-    // 1. Bỏ qua gói tin đã hết hạn TTL
     if (envelope.expiresAtMs && nowMs > envelope.expiresAtMs) {
-      console.warn(JSON.stringify({ event: "MESSAGE_EXPIRED", requestId: envelope.requestId }));
-      publishGatewayMetrics({ priorityClass: msgClass, isSuccess: false, isExpired: true });
+      console.warn(
+        JSON.stringify({
+          event: "MESSAGE_EXPIRED",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          requestId: envelope.requestId,
+        })
+      );
+      publishGatewayMetrics({
+        priorityClass: msgClass,
+        isSuccess: false,
+        isExpired: true,
+      });
       continue;
     }
 
-    // 2. Claim khóa Idempotency chống trùng lặp SQS Standard
+    // Step 6a: Claim idempotency lock once before inner while loop
     const claimed = await claimIdempotency(envelope.requestId);
     if (!claimed) {
-      console.info(JSON.stringify({ event: "DUPLICATE_SKIPPED", requestId: envelope.requestId }));
+      console.info(
+        JSON.stringify({
+          event: "DUPLICATE_SKIPPED",
+          queueRole: QUEUE_ROLE,
+          awsRequestId,
+          requestId: envelope.requestId,
+        })
+      );
       continue;
     }
 
-    // 3. Chờ xin token từ DynamoDB Dual-Guard Token Bucket
     const svcConfig = getServiceConfig(envelope.serviceId);
     let granted = false;
     let grantedClass = msgClass;
     let yieldBackoffMs = 150;
 
+    // Inner while loop (Steps 6b/6c/7b): NEVER loops back to 6a!
     while (context.getRemainingTimeInMillis() > SAFETY_MARGIN_MS) {
       const tokenRes = await tryAcquireTokenFromDynamoDB({
         tableName: BUCKET_TABLE_NAME,
@@ -304,28 +512,39 @@ export const handler = async (event, context) => {
       await sleep(waitMs);
     }
 
-    // Hết quỹ thời gian -> nhả lock tin hiện tại & trả toàn bộ đuôi batch về SQS
+    // Steps 7c / 7c': Early exit when remainingTime <= 8s
     if (!granted) {
       await releaseIdempotency(envelope.requestId);
-      const unfiredRecords = records.slice(i);
-      await postponeBatchVisibility(unfiredRecords, 5);
+      const unfiredRecords = validItems.slice(i).map((x) => x.record);
+      await postponeBatchVisibility(unfiredRecords, 5, awsRequestId);
       for (const r of unfiredRecords) {
         batchItemFailures.push({ itemIdentifier: r.messageId });
       }
       break;
     }
 
-    // 4. Paced Pipelining: phát HTTP bất đồng bộ để không chặn nhịp cấp token kế tiếp
+    // Step 8: Paced Pipelining (async fire without awaiting HTTP response here)
     inFlightPromises.push({
       messageId: record.messageId,
-      promise: executeExternalCall(record, envelope, grantedClass, apiKey),
+      promise: executeExternalCall(
+        record,
+        envelope,
+        grantedClass,
+        awsRequestId
+      ),
     });
   }
 
-  const settled = await Promise.allSettled(inFlightPromises.map((x) => x.promise));
+  // Step 12: Wait for all already-fired HTTP calls before Lambda exits
+  const settled = await Promise.allSettled(
+    inFlightPromises.map((x) => x.promise)
+  );
   for (let idx = 0; idx < settled.length; idx++) {
     const item = settled[idx];
-    if (item.status === "rejected" || (item.status === "fulfilled" && item.value.retry)) {
+    if (
+      item.status === "rejected" ||
+      (item.status === "fulfilled" && item.value.retry)
+    ) {
       batchItemFailures.push({ itemIdentifier: inFlightPromises[idx].messageId });
     }
   }

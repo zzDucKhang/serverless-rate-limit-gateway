@@ -1,11 +1,13 @@
 {
   "name": "rate-limited-api-gateway",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Serverless API Gateway with Priority Queues (SQS) and Token Bucket (DynamoDB)",
+  "description": "Serverless API Gateway with Priority Queues (SQS) and Dual-Guard Token Bucket (DynamoDB) - v3 Final",
   "scripts": {
+    "lint:syntax": "node --check src/producer/index.mjs && node --check src/consumer/index.mjs && node --check src/mock-api/index.mjs && node --check src/shared/metrics.mjs && node --check src/shared/service-registry.mjs && node --check src/shared/ssm-cache.mjs && node --check src/shared/rate-limiters/token-bucket.mjs && node --check tests/token-bucket.test.mjs && node --check tests/week3-integration-test.mjs",
     "test": "node --test tests/token-bucket.test.mjs",
-    "test:week2": "node tests/week2-component-test.mjs"
+    "test:week2": "node tests/week2-component-test.mjs",
+    "test:week3": "node tests/week3-integration-test.mjs --full-aging"
   }
 }

@@ -6,7 +6,9 @@ async function getDdbBundle() {
       import("@aws-sdk/client-dynamodb"),
       import("@aws-sdk/lib-dynamodb"),
     ]).then(([ddbMod, docMod]) => ({
-      docClient: docMod.DynamoDBDocumentClient.from(new ddbMod.DynamoDBClient({})),
+      docClient: docMod.DynamoDBDocumentClient.from(
+        new ddbMod.DynamoDBClient({ maxAttempts: 2 })
+      ),
       GetCommand: docMod.GetCommand,
       PutCommand: docMod.PutCommand,
       UpdateCommand: docMod.UpdateCommand,
@@ -17,12 +19,43 @@ async function getDdbBundle() {
 
 export const DEFAULT_GUARD_START_MS = Number(process.env.GUARD_START_MS || 850);
 export const DEFAULT_AGED_QUOTA = Number(process.env.AGED_QUOTA || 1);
-// > 1000ms để giữ trạng thái ưu tiên High xuyên qua khoảng nghỉ cuối giây (Guard Band)
 export const DEFAULT_HIGH_IDLE_MS = Number(process.env.HIGH_IDLE_MS || 1100);
+export const DEFAULT_CB_5XX_THRESHOLD = Number(process.env.CB_5XX_THRESHOLD || 3);
+export const MIN_CB_BLOCK_MS = 250;
+export const MAX_CB_BLOCK_MS = 30000;
 
-/**
- * Phân loại gói tin theo cơ chế Priority Scheduling with Aging (promotion kiểu MLFQ)
- */
+export function parseRetryAfterMs(
+  headerVal,
+  {
+    defaultMs = 1000,
+    minMs = MIN_CB_BLOCK_MS,
+    maxMs = MAX_CB_BLOCK_MS,
+    nowMs = Date.now(),
+  } = {}
+) {
+  const clamp = (ms) => Math.min(maxMs, Math.max(minMs, Math.round(ms)));
+  if (headerVal === undefined || headerVal === null) {
+    return clamp(defaultMs);
+  }
+  const trimmed = String(headerVal).trim();
+  if (!trimmed) {
+    return clamp(defaultMs);
+  }
+
+  // RFC 9110: delay-seconds (numeric)
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return clamp(Number(trimmed) * 1000);
+  }
+
+  // RFC 9110: HTTP-date
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedDateMs)) {
+    return clamp(parsedDateMs - nowMs);
+  }
+
+  return clamp(defaultMs);
+}
+
 export function classifyMessage(msg, nowMs, agingThresholdMs = 15000) {
   if (msg.priority === "high") return "HIGH";
   if (agingThresholdMs > 0 && nowMs - msg.enqueuedAtMs >= agingThresholdMs) {
@@ -31,10 +64,12 @@ export function classifyMessage(msg, nowMs, agingThresholdMs = 15000) {
   return "NORMAL_LOW";
 }
 
-/**
- * Hàm thuần tính toán cấp phát token với Dual-Guard (Token Bucket + Fixed Window + Guard Band)
- */
-export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", options = {}) {
+export function calculateNextBucketState(
+  state,
+  nowMs,
+  msgClass = "HIGH",
+  options = {}
+) {
   const capacity = state.capacity ?? 5;
   const refillRatePerSec = state.refillRatePerSec ?? 5;
   const guardStartMs = options.guardStartMs ?? DEFAULT_GUARD_START_MS;
@@ -43,17 +78,21 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
 
   const nowSec = Math.floor(nowMs / 1000);
   const msInSec = nowMs % 1000;
+
   const windowSec = state.windowSec ?? nowSec;
-  const windowUsed = windowSec === nowSec ? (state.windowUsed ?? 0) : 0;
-  const agedUsed = windowSec === nowSec ? (state.agedUsed ?? 0) : 0;
+  const windowUsed = windowSec === nowSec ? state.windowUsed ?? 0 : 0;
+  const agedUsed = windowSec === nowSec ? state.agedUsed ?? 0 : 0;
   const lastHighTs = state.lastHighTs ?? 0;
   const blockedUntilMs = state.blockedUntilMs ?? 0;
 
   const elapsedMs = Math.max(0, nowMs - (state.lastRefillMs ?? nowMs));
   const refilledTokens = (elapsedMs / 1000) * refillRatePerSec;
-  const availableTokens = Math.min(capacity, (state.tokens ?? capacity) + refilledTokens);
+  const availableTokens = Math.min(
+    capacity,
+    (state.tokens ?? capacity) + refilledTokens
+  );
 
-  // 1. Kiểm tra Circuit Breaker (khi Mock API trả 429/5xx)
+  // Gate 1: Circuit Breaker
   if (nowMs < blockedUntilMs) {
     return {
       allowed: false,
@@ -62,7 +101,7 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
     };
   }
 
-  // 2. Guard Band cuối giây (tránh trễ mạng đẩy request sang cửa sổ giây kế tiếp)
+  // Gate 2: Guard Band at end of second (default >= 850ms)
   if (msInSec >= guardStartMs) {
     return {
       allowed: false,
@@ -71,7 +110,7 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
     };
   }
 
-  // 3. Trần cứng 5 req/s trong cửa sổ giây hiện tại
+  // Gate 3: Fixed Window hard cap per second_epoch
   if (windowUsed >= capacity) {
     return {
       allowed: false,
@@ -80,7 +119,7 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
     };
   }
 
-  // 4. Lượng token khả dụng tối thiểu
+  // Gate 4: Token Bucket continuous refill
   if (availableTokens < 1) {
     const missingTokens = 1 - availableTokens;
     return {
@@ -90,19 +129,25 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
     };
   }
 
-  // 5. Luật điều phối ưu tiên (HIGH / AGED_LOW / NORMAL_LOW)
+  // Gate 5: Priority Scheduling with Aging (MLFQ-inspired)
   const isHighIdle = lastHighTs === 0 || nowMs - lastHighTs >= highIdleMs;
-
   if (msgClass === "AGED_LOW") {
     const canAdmitAged = agedUsed < agedQuota || isHighIdle;
     if (!canAdmitAged) {
-      return { allowed: false, reason: "AGED_QUOTA_REACHED", retryAfterMs: 150 };
+      return {
+        allowed: false,
+        reason: "AGED_QUOTA_REACHED",
+        retryAfterMs: 150,
+      };
     }
   } else if (msgClass === "NORMAL_LOW") {
     if (!isHighIdle) {
-      return { allowed: false, reason: "YIELD_TO_HIGH", retryAfterMs: 150 };
+      return {
+        allowed: false,
+        reason: "YIELD_TO_HIGH",
+        retryAfterMs: 150,
+      };
     }
-    // Khi High rảnh, giữ lại tối thiểu 1 token dự phòng cho burst đột ngột của High
     if (availableTokens < 2) {
       const missingForHeadroom = 2 - availableTokens;
       return {
@@ -129,9 +174,6 @@ export function calculateNextBucketState(state, nowMs, msgClass = "HIGH", option
   };
 }
 
-/**
- * Xin cấp 1 token từ DynamoDB dùng ConsistentRead + Optimistic Locking theo version
- */
 export async function tryAcquireTokenFromDynamoDB({
   tableName,
   serviceId = "default-mock-api",
@@ -152,15 +194,15 @@ export async function tryAcquireTokenFromDynamoDB({
     })
   );
 
-  // Khởi tạo item lần đầu nếu bảng trống
   if (!current.Item) {
     const initDecision = calculateNextBucketState(
       { tokens: capacity, lastRefillMs: nowMs, capacity, refillRatePerSec },
       nowMs,
       msgClass
     );
-    if (!initDecision.allowed) return { ...initDecision, msgClass };
-
+    if (!initDecision.allowed) {
+      return { ...initDecision, msgClass };
+    }
     try {
       await docClient.send(
         new PutCommand({
@@ -176,6 +218,7 @@ export async function tryAcquireTokenFromDynamoDB({
             aged_used: initDecision.nextAgedUsed,
             last_high_ts: initDecision.nextLastHighTs,
             blocked_until_ms: 0,
+            consecutive_5xx: 0,
             version: 1,
           },
           ConditionExpression: "attribute_not_exists(service_id)",
@@ -225,7 +268,8 @@ export async function tryAcquireTokenFromDynamoDB({
         UpdateExpression:
           "SET tokens = :tokens, last_refill_ms = :refillMs, window_sec = :wSec, " +
           "window_used = :wUsed, aged_used = :aUsed, last_high_ts = :highTs, version = :nextVer",
-        ConditionExpression: "version = :expectedVer",
+        ConditionExpression:
+          "version = :expectedVer OR (attribute_not_exists(version) AND :expectedVer = :zero)",
         ExpressionAttributeValues: {
           ":tokens": decision.remainingTokens,
           ":refillMs": decision.nextLastRefillMs,
@@ -235,6 +279,7 @@ export async function tryAcquireTokenFromDynamoDB({
           ":highTs": decision.nextLastHighTs,
           ":nextVer": expectedVer + 1,
           ":expectedVer": expectedVer,
+          ":zero": 0,
         },
       })
     );
@@ -252,16 +297,18 @@ export async function tryAcquireTokenFromDynamoDB({
   }
 }
 
-/**
- * Kích hoạt Circuit Breaker (chỉ gia hạn thêm, không ghi đè mốc block ngắn hơn)
- */
 export async function tripCircuitBreakerInDynamoDB({
   tableName,
   serviceId = "default-mock-api",
   blockDurationMs = 1000,
 }) {
   const { docClient, UpdateCommand } = await getDdbBundle();
-  const blockedUntil = Date.now() + Math.max(250, blockDurationMs);
+  const clampedMs = Math.min(
+    MAX_CB_BLOCK_MS,
+    Math.max(MIN_CB_BLOCK_MS, Math.round(blockDurationMs))
+  );
+  const blockedUntil = Date.now() + clampedMs;
+
   try {
     await docClient.send(
       new UpdateCommand({
@@ -276,6 +323,77 @@ export async function tripCircuitBreakerInDynamoDB({
       })
     );
   } catch {
-    // Bỏ qua nếu item chưa khởi tạo hoặc đã có mốc block dài hơn
+    // Ignore ConditionalCheckFailed when another consumer set a longer block window
+  }
+}
+
+export async function recordUpstreamFailureInDynamoDB({
+  tableName,
+  serviceId = "default-mock-api",
+  isThrottled429 = false,
+  retryAfterHeader = null,
+  threshold = DEFAULT_CB_5XX_THRESHOLD,
+}) {
+  if (isThrottled429) {
+    const blockDurationMs = parseRetryAfterMs(retryAfterHeader, {
+      defaultMs: 1000,
+      minMs: MIN_CB_BLOCK_MS,
+      maxMs: MAX_CB_BLOCK_MS,
+    });
+    await tripCircuitBreakerInDynamoDB({ tableName, serviceId, blockDurationMs });
+    return { tripped: true, blockDurationMs, consecutive5xx: null };
+  }
+
+  const { docClient, UpdateCommand } = await getDdbBundle();
+  try {
+    const res = await docClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { service_id: serviceId },
+        UpdateExpression:
+          "SET consecutive_5xx = if_not_exists(consecutive_5xx, :zero) + :one",
+        ConditionExpression: "attribute_exists(service_id)",
+        ExpressionAttributeValues: {
+          ":zero": 0,
+          ":one": 1,
+        },
+        ReturnValues: "UPDATED_NEW",
+      })
+    );
+    const consecutive5xx = Number(res.Attributes?.consecutive_5xx || 1);
+    if (consecutive5xx >= threshold) {
+      await tripCircuitBreakerInDynamoDB({
+        tableName,
+        serviceId,
+        blockDurationMs: 1000,
+      });
+      return { tripped: true, blockDurationMs: 1000, consecutive5xx };
+    }
+    return { tripped: false, blockDurationMs: 0, consecutive5xx };
+  } catch {
+    return { tripped: false, blockDurationMs: 0, consecutive5xx: 0 };
+  }
+}
+
+export async function resetConsecutiveFailuresInDynamoDB({
+  tableName,
+  serviceId = "default-mock-api",
+}) {
+  const { docClient, UpdateCommand } = await getDdbBundle();
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { service_id: serviceId },
+        UpdateExpression: "SET consecutive_5xx = :zero",
+        ConditionExpression:
+          "attribute_exists(service_id) AND attribute_exists(consecutive_5xx) AND consecutive_5xx > :zero",
+        ExpressionAttributeValues: {
+          ":zero": 0,
+        },
+      })
+    );
+  } catch {
+    // Expected ConditionalCheckFailed when consecutive_5xx is already 0
   }
 }

@@ -6,7 +6,7 @@ let sqsBundlePromise = null;
 async function getSqsBundle() {
   if (!sqsBundlePromise) {
     sqsBundlePromise = import("@aws-sdk/client-sqs").then((mod) => ({
-      client: new mod.SQSClient({}),
+      client: new mod.SQSClient({ maxAttempts: 2 }),
       SendMessageCommand: mod.SendMessageCommand,
     }));
   }
@@ -16,7 +16,9 @@ async function getSqsBundle() {
 const HIGH_QUEUE_URL = process.env.HIGH_QUEUE_URL || "";
 const LOW_QUEUE_URL = process.env.LOW_QUEUE_URL || "";
 const DEFAULT_TTL_SEC = Number(process.env.DEFAULT_MESSAGE_TTL_SEC || 600);
+const MAX_TTL_SEC = Number(process.env.MAX_MESSAGE_TTL_SEC || 86400);
 const MAX_SQS_BYTES = 256 * 1024;
+const MAX_REQUEST_ID_LEN = 128;
 
 function getHeader(headers, targetName) {
   if (!headers) return undefined;
@@ -35,16 +37,55 @@ function jsonResponse(statusCode, payload) {
   };
 }
 
-export const handler = async (event) => {
+function resolveRequestId(headers, body) {
+  const idemHeader = getHeader(headers, "idempotency-key");
+  if (idemHeader !== undefined) {
+    if (typeof idemHeader !== "string") {
+      return { error: "Idempotency-Key header must be a non-empty string" };
+    }
+    const trimmed = idemHeader.trim();
+    if (!trimmed || trimmed.length > MAX_REQUEST_ID_LEN) {
+      return {
+        error: `Idempotency-Key must be 1-${MAX_REQUEST_ID_LEN} characters`,
+      };
+    }
+    return { requestId: trimmed };
+  }
+
+  if (body.requestId !== undefined) {
+    if (typeof body.requestId !== "string") {
+      return { error: "requestId must be a non-empty string" };
+    }
+    const trimmed = body.requestId.trim();
+    if (!trimmed || trimmed.length > MAX_REQUEST_ID_LEN) {
+      return {
+        error: `requestId must be 1-${MAX_REQUEST_ID_LEN} characters`,
+      };
+    }
+    return { requestId: trimmed };
+  }
+
+  return { requestId: randomUUID() };
+}
+
+export const handler = async (event, context = {}) => {
+  const awsRequestId = context?.awsRequestId || "local";
   const headers = event?.headers || {};
-  const priorityRaw = String(getHeader(headers, "x-priority") ?? "low").toLowerCase();
+
+  const priorityRaw = String(
+    getHeader(headers, "x-priority") ?? "low"
+  ).toLowerCase();
   if (priorityRaw !== "high" && priorityRaw !== "low") {
     return jsonResponse(400, { error: "X-Priority must be 'high' or 'low'" });
   }
 
-  const serviceId = String(getHeader(headers, "x-target-service") || "default-mock-api");
+  const serviceId = String(
+    getHeader(headers, "x-target-service") || "default-mock-api"
+  );
   if (!isSupportedService(serviceId)) {
-    return jsonResponse(400, { error: `Unknown X-Target-Service: ${serviceId}` });
+    return jsonResponse(400, {
+      error: `Unknown X-Target-Service: ${serviceId}`,
+    });
   }
 
   let body = {};
@@ -61,17 +102,33 @@ export const handler = async (event) => {
     return jsonResponse(400, { error: "Request body must be a JSON object" });
   }
 
+  const idCheck = resolveRequestId(headers, body);
+  if (idCheck.error) {
+    return jsonResponse(400, { error: idCheck.error });
+  }
+
+  let ttlSec = DEFAULT_TTL_SEC;
+  if (body.ttlSeconds !== undefined) {
+    const parsedTtl = Number(body.ttlSeconds);
+    if (!Number.isFinite(parsedTtl) || parsedTtl <= 0 || parsedTtl > MAX_TTL_SEC) {
+      return jsonResponse(400, {
+        error: `ttlSeconds must be a number between 1 and ${MAX_TTL_SEC}`,
+      });
+    }
+    ttlSec = parsedTtl;
+  }
+
   const enqueuedAtMs = Date.now();
-  const parsedTtl = Number(body.ttlSeconds);
-  const ttlSec =
-    Number.isFinite(parsedTtl) && parsedTtl > 0 ? parsedTtl : DEFAULT_TTL_SEC;
   const expiresAtMs = enqueuedAtMs + Math.round(ttlSec * 1000);
 
   const messageEnvelope = {
-    requestId: body.requestId || randomUUID(),
+    requestId: idCheck.requestId,
     serviceId,
     priority: priorityRaw,
-    targetEndpoint: body.targetEndpoint || "/external/v1/notify",
+    targetEndpoint:
+      typeof body.targetEndpoint === "string" && body.targetEndpoint.trim()
+        ? body.targetEndpoint.trim()
+        : "/external/v1/notify",
     payload: body.payload ?? {},
     enqueuedAtMs,
     expiresAtMs,
@@ -82,7 +139,9 @@ export const handler = async (event) => {
     return jsonResponse(400, { error: "Message exceeds SQS 256 KB limit" });
   }
 
-  const targetQueueUrl = priorityRaw === "high" ? HIGH_QUEUE_URL : LOW_QUEUE_URL;
+  const targetQueueUrl =
+    priorityRaw === "high" ? HIGH_QUEUE_URL : LOW_QUEUE_URL;
+
   if (targetQueueUrl) {
     try {
       const { client, SendMessageCommand } = await getSqsBundle();
@@ -96,6 +155,7 @@ export const handler = async (event) => {
       console.error(
         JSON.stringify({
           event: "SQS_SEND_FAILED",
+          awsRequestId,
           requestId: messageEnvelope.requestId,
           error: err.message,
         })

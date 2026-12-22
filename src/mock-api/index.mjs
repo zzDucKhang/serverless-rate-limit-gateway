@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { getMockApiKey } from "../shared/ssm-cache.mjs";
 import { publishMockMetrics } from "../shared/metrics.mjs";
 
@@ -9,15 +10,19 @@ async function getDdbBundle() {
       import("@aws-sdk/client-dynamodb"),
       import("@aws-sdk/lib-dynamodb"),
     ]).then(([ddbMod, docMod]) => ({
-      docClient: docMod.DynamoDBDocumentClient.from(new ddbMod.DynamoDBClient({})),
+      docClient: docMod.DynamoDBDocumentClient.from(
+        new ddbMod.DynamoDBClient({ maxAttempts: 2 })
+      ),
       UpdateCommand: docMod.UpdateCommand,
     }));
   }
   return ddbBundlePromise;
 }
 
-const MOCK_WINDOW_TABLE = process.env.MOCK_WINDOW_TABLE || "mock-api-rate-window";
+const MOCK_WINDOW_TABLE =
+  process.env.MOCK_WINDOW_TABLE || "mock-api-rate-window";
 const MAX_RPS = Number(process.env.MAX_RPS || 5);
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getHeader(headers, targetName) {
@@ -27,6 +32,13 @@ function getHeader(headers, targetName) {
     if (key.toLowerCase() === lower) return value;
   }
   return undefined;
+}
+
+function safeEqualSecret(provided, expected) {
+  const a = Buffer.from(String(provided || ""), "utf8");
+  const b = Buffer.from(String(expected || ""), "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 function jsonResponse(statusCode, payload, extraHeaders = {}) {
@@ -42,7 +54,8 @@ export const handler = async (event) => {
   const providedKey = String(getHeader(headers, "x-mock-api-key") || "");
   const expectedKey = await getMockApiKey();
 
-  if (expectedKey && providedKey !== expectedKey) {
+  // Step 8a: Reject unauthorized or invalid JSON immediately (skip 8b ADD & 8c EMF)
+  if (expectedKey && !safeEqualSecret(providedKey, expectedKey)) {
     return jsonResponse(401, { error: "Unauthorized: invalid X-Mock-Api-Key" });
   }
 
@@ -60,9 +73,9 @@ export const handler = async (event) => {
     return jsonResponse(400, { error: "Request body must be a JSON object" });
   }
 
+  // Step 8b: Atomic ADD req_count per second_epoch (app checks > MAX_RPS -> 429)
   const nowSec = Math.floor(Date.now() / 1000);
-  const ttlEpoch = nowSec + 300; // Tự xóa sau 5 phút
-
+  const ttlEpoch = nowSec + 300;
   const { docClient, UpdateCommand } = await getDdbBundle();
   const counterRes = await docClient.send(
     new UpdateCommand({
@@ -79,7 +92,12 @@ export const handler = async (event) => {
 
   const countInWindow = Number(counterRes.Attributes?.req_count || 1);
   const isThrottled = countInWindow > MAX_RPS;
-  publishMockMetrics({ observedCountInSec: countInWindow, isThrottled429: isThrottled });
+
+  // Step 8c: Emit Mock API EMF for ALL valid requests passing 8a
+  publishMockMetrics({
+    observedCountInSec: countInWindow,
+    isThrottled429: isThrottled,
+  });
 
   if (isThrottled) {
     return jsonResponse(
