@@ -401,51 +401,83 @@ async function test3_PriorityAndRateLimiting() {
 
 async function test5_MlfqAging() {
   if (!RUN_AGING) {
-    console.log(
-      "\n=== [TEST 5] MLFQ Aging: Bo qua (them co --full-aging de chay) ==="
-    );
+    console.log("\n=== [TEST 5] MLFQ Aging: Bo qua (them co --full-aging de chay) ===");
     return;
   }
-  console.log("\n=== [TEST 5] Priority Aging (MLFQ-inspired): 1 Low giua bao 75 High ===");
+  console.log("\n=== [TEST 5] Priority Aging (MLFQ-inspired): 1 Low giua bao 115 High (preload truoc) ===");
   const auth = { "x-api-key": INGRESS_API_KEY };
-  const lowId = `t5-aged-low-${Date.now()}`;
+  const runTs = Date.now();
+  const highIds = [];
+
+  const sendHighWave = async (tag) => {
+    // Chia 3 + 2 de khop Reserved Concurrency = 4 cua rlg-producer
+    const p1 = await Promise.all(
+      Array.from({ length: 3 }, (_, k) => {
+        const id = `t5-${runTs}-${tag}-${k}`;
+        highIds.push(id);
+        return postJson(
+          DISPATCH_URL,
+          { requestId: id, payload: { tag, k } },
+          { ...auth, "X-Priority": "high" }
+        );
+      })
+    );
+    const p2 = await Promise.all(
+      Array.from({ length: 2 }, (_, k) => {
+        const id = `t5-${runTs}-${tag}-${k + 3}`;
+        highIds.push(id);
+        return postJson(
+          DISPATCH_URL,
+          { requestId: id, payload: { tag, k: k + 3 } },
+          { ...auth, "X-Priority": "high" }
+        );
+      })
+    );
+    assert.ok(
+      [...p1, ...p2].every((r) => r.status === 202),
+      `Dot ${tag} co request khong nhan 202`
+    );
+  };
+
+  // Preload 10 tin HIGH va doi last_high_ts cap nhat truoc khi gui LOW
+  // Tranh truong hop LOW lot som duoi dang NORMAL_LOW khi HIGH dang ranh
+  await sendHighWave("pre0");
+  await sendHighWave("pre1");
+  for (let i = 0; i < 6; i++) {
+    const b = awsJson([
+      "dynamodb",
+      "get-item",
+      "--table-name",
+      "rate-limit-token-bucket",
+      "--key",
+      JSON.stringify({ service_id: { S: "default-mock-api" } }),
+    ]);
+    if (Number(b?.Item?.last_high_ts?.N || 0) >= runTs) break;
+    await sleep(300);
+  }
+  await sendHighWave("pre2");
+
+  // Gui tin LOW dung luc HIGH dang chiem giu Token Bucket
+  const lowId = `t5-aged-low-${runTs}`;
   const lowRes = await postJson(
     DISPATCH_URL,
     { requestId: lowId, payload: { type: "aged-low" } },
     { ...auth, "X-Priority": "low" }
   );
   assert.equal(lowRes.status, 202);
+  const lowEnqueuedMs = Number(lowRes.body?.enqueuedAtMs || Date.now());
 
-  const highIds = [];
-  for (let b = 0; b < 15; b++) {
+  // Tiep tuc bom 20 dot HIGH (~18s) de giu last_high_ts ban >= 15s (tong 115 tin HIGH)
+  for (let b = 0; b < 20; b++) {
     const waveStart = Date.now();
-    const batch1 = Array.from({ length: 3 }, (_, k) => {
-      const id = `t5-high-${b}-${k}-${Date.now()}`;
-      highIds.push(id);
-      return postJson(
-        DISPATCH_URL,
-        { requestId: id, payload: { b, k } },
-        { ...auth, "X-Priority": "high" }
-      );
-    });
-    const p1 = await Promise.all(batch1);
-    const batch2 = Array.from({ length: 2 }, (_, k) => {
-      const id = `t5-high-${b}-${k + 3}-${Date.now()}`;
-      highIds.push(id);
-      return postJson(
-        DISPATCH_URL,
-        { requestId: id, payload: { b, k: k + 3 } },
-        { ...auth, "X-Priority": "high" }
-      );
-    });
-    const p2 = await Promise.all(batch2);
-    assert.ok([...p1, ...p2].every((r) => r.status === 202));
+    await sendHighWave(`h${b}`);
     const remainingMs = 900 - (Date.now() - waveStart);
     if (remainingMs > 0) await sleep(remainingMs);
   }
 
+  // Cho tin LOW hoan tat va kiem chung thoi gian cho thuc te >= 15000ms (AGED_LOW)
   let lowDoneMs = 0;
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     await sleep(2000);
     const lowItem = awsJson([
       "dynamodb",
@@ -461,20 +493,36 @@ async function test5_MlfqAging() {
     }
   }
   assert.ok(lowDoneMs > 0, "Tin Low cho >= 15s phai hoan tat");
+  const lowWaitMs = lowDoneMs - lowEnqueuedMs;
+  assert.ok(
+    lowWaitMs >= 15000,
+    `Ky vong tin Low cho >= 15000ms (AGED_LOW), thuc te=${lowWaitMs}ms`
+  );
 
+  // Doi tin HIGH cuoi cung xong de xac nhan chen ngang va giam nhieu cho Test 4
   const lastHighId = highIds[highIds.length - 1];
-  const lastHighMap = fetchCompletedBatch([lastHighId]);
-  const lastHighMs = lastHighMap[lastHighId] || 0;
+  let lastHighMs = 0;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const m = fetchCompletedBatch([lastHighId]);
+    if (m[lastHighId]) {
+      lastHighMs = m[lastHighId];
+      break;
+    }
+    await sleep(2000);
+  }
   console.log(
-    `  -> PASS: t5-aged-low COMPLETED tai ${lowDoneMs}ms (tin High cuoi: ${lastHighMs || "dang xu ly"}ms).`
+    `  -> PASS: ${lowId} COMPLETED sau ${lowWaitMs}ms (>= 15000ms => AGED_LOW) | High cuoi: ${
+      lastHighMs ? "+" + (lastHighMs - lowEnqueuedMs) + "ms" : "dang xu ly"
+    }.`
   );
   if (lastHighMs === 0 || lowDoneMs < lastHighMs) {
     console.log(
-      "  -> BANG CHUNG CHEN NGANG (ANTI-STARVATION): tin AGED_LOW da hoan tat TRUOC tin High cuoi cung giua bao 75 High."
+      "  -> BANG CHUNG CHEN NGANG (ANTI-STARVATION): tin AGED_LOW da hoan tat TRUOC tin High cuoi cung giua bao 115 High."
     );
   }
   await sleep(2000);
 }
+
 
 async function test4_ErrorHandlingAndDlq() {
   console.log(
