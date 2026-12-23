@@ -41,7 +41,9 @@ export function publishGatewayMetrics({
     FailCount: !isExpired && !isSuccess ? 1 : 0,
     ExpiredCount: isExpired ? 1 : 0,
     Mock429Count: isThrottled429 ? 1 : 0,
-    EndToEndLatency: Math.max(0, Math.round(latencyMs)),
+    EndToEndLatency: Number.isFinite(latencyMs)
+      ? Math.max(0, Math.round(latencyMs))
+      : 0,
   };
 
   console.log(JSON.stringify(metricEntry));

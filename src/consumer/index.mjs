@@ -47,6 +47,7 @@ const CB_5XX_THRESHOLD = Number(
   process.env.CB_5XX_THRESHOLD || DEFAULT_CB_5XX_THRESHOLD
 );
 const SAFETY_MARGIN_MS = 8000;
+const AUTH_RETRY_MIN_REMAINING_MS = 4500;
 const STALE_LOCK_MS = 60000; // Invariant: staleLock (60s) > Lambda Timeout (30s)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -139,7 +140,7 @@ async function claimIdempotency(requestId) {
   }
 }
 
-async function markIdempotencyStatus(requestId, status) {
+async function markIdempotencyStatus(requestId, status, awsRequestId = "local") {
   if (!IDEMPOTENCY_TABLE_NAME) return;
   const { ddbClient, UpdateCommand } = await getAwsClients();
   try {
@@ -152,12 +153,22 @@ async function markIdempotencyStatus(requestId, status) {
         ExpressionAttributeValues: { ":st": status, ":ts": Date.now() },
       })
     );
-  } catch {
+  } catch (err) {
     // Non-fatal; TTL will clean up
+    console.warn(
+      JSON.stringify({
+        event: "MARK_IDEMPOTENCY_FAILED",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+        requestId,
+        status,
+        error: err.message,
+      })
+    );
   }
 }
 
-async function releaseIdempotency(requestId) {
+async function releaseIdempotency(requestId, awsRequestId = "local") {
   if (!IDEMPOTENCY_TABLE_NAME) return;
   const { ddbClient, DeleteCommand } = await getAwsClients();
   try {
@@ -167,8 +178,17 @@ async function releaseIdempotency(requestId) {
         Key: { request_id: requestId },
       })
     );
-  } catch {
+  } catch (err) {
     // Non-fatal; staleLock (60s) allows reclaim
+    console.warn(
+      JSON.stringify({
+        event: "RELEASE_IDEMPOTENCY_FAILED",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+        requestId,
+        error: err.message,
+      })
+    );
   }
 }
 
@@ -251,7 +271,8 @@ async function executeExternalCall(
   record,
   envelope,
   msgClass,
-  awsRequestId
+  awsRequestId,
+  getRemainingMs
 ) {
   const queueUrl = queueArnToUrl(record.eventSourceARN);
   const receiveCount = Number(record.attributes?.ApproximateReceiveCount || 1);
@@ -274,14 +295,69 @@ async function executeExternalCall(
         })
       );
 
-      const refreshedKey = await getMockApiKey({ forceRefresh: true });
+      // Isolate SSM refresh errors so they do not trip the upstream Circuit Breaker
+      let refreshedKey;
+      try {
+        refreshedKey = await getMockApiKey({ forceRefresh: true });
+      } catch (ssmErr) {
+        const latencyMs = Date.now() - envelope.enqueuedAtMs;
+        await releaseIdempotency(envelope.requestId, awsRequestId);
+        const backoffSec =
+          Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
+        await postponeVisibility(
+          queueUrl,
+          record.receiptHandle,
+          backoffSec,
+          awsRequestId
+        );
+        console.error(
+          JSON.stringify({
+            event: "SSM_FORCE_REFRESH_FAILED",
+            queueRole: QUEUE_ROLE,
+            awsRequestId,
+            requestId: envelope.requestId,
+            error: ssmErr.message,
+          })
+        );
+        publishGatewayMetrics({
+          priorityClass: msgClass,
+          isSuccess: false,
+          latencyMs,
+        });
+        return { retry: true, messageId: record.messageId };
+      }
+
+      // Guard against two consecutive 4s HTTP calls exceeding Lambda 30s timeout
+      if (
+        typeof getRemainingMs === "function" &&
+        getRemainingMs() <= AUTH_RETRY_MIN_REMAINING_MS
+      ) {
+        const latencyMs = Date.now() - envelope.enqueuedAtMs;
+        await releaseIdempotency(envelope.requestId, awsRequestId);
+        await postponeVisibility(queueUrl, record.receiptHandle, 5, awsRequestId);
+        console.warn(
+          JSON.stringify({
+            event: "AUTH_RETRY_DEFERRED_LOW_TIME",
+            queueRole: QUEUE_ROLE,
+            awsRequestId,
+            requestId: envelope.requestId,
+          })
+        );
+        publishGatewayMetrics({
+          priorityClass: msgClass,
+          isSuccess: false,
+          latencyMs,
+        });
+        return { retry: true, messageId: record.messageId };
+      }
+
       res = await postToMockApi(envelope, refreshedKey);
 
       if (res.status === 401 || res.status === 403) {
         await res.text().catch(() => "");
         const latencyMs = Date.now() - envelope.enqueuedAtMs;
         // 11c: Release IN_FLIGHT lock (do NOT drop valid message as DROPPED_4xx)
-        await releaseIdempotency(envelope.requestId);
+        await releaseIdempotency(envelope.requestId, awsRequestId);
         const backoffSec =
           Math.min(30, 5 * receiveCount) + Math.floor(Math.random() * 3);
         await postponeVisibility(
@@ -314,7 +390,7 @@ async function executeExternalCall(
     // Branch A (Steps 9a–11a): 2xx Success
     if (res.status >= 200 && res.status < 300) {
       await Promise.all([
-        markIdempotencyStatus(envelope.requestId, "COMPLETED"),
+        markIdempotencyStatus(envelope.requestId, "COMPLETED", awsRequestId),
         resetConsecutiveFailuresInDynamoDB({
           tableName: BUCKET_TABLE_NAME,
           serviceId: envelope.serviceId,
@@ -330,7 +406,11 @@ async function executeExternalCall(
 
     // Branch D (Steps 9d–11d): 4xx non-429, non-401/403 (permanent client error)
     if (res.status >= 400 && res.status < 500 && res.status !== 429) {
-      await markIdempotencyStatus(envelope.requestId, `DROPPED_${res.status}`);
+      await markIdempotencyStatus(
+        envelope.requestId,
+        `DROPPED_${res.status}`,
+        awsRequestId
+      );
       console.warn(
         JSON.stringify({
           event: "CLIENT_ERROR_DROPPED",
@@ -349,7 +429,7 @@ async function executeExternalCall(
     }
 
     // Branch B (Steps 9b–13b): 429 / 5xx transient error
-    await releaseIdempotency(envelope.requestId);
+    await releaseIdempotency(envelope.requestId, awsRequestId);
     await recordUpstreamFailureInDynamoDB({
       tableName: BUCKET_TABLE_NAME,
       serviceId: envelope.serviceId,
@@ -382,7 +462,7 @@ async function executeExternalCall(
         requestId: envelope.requestId,
       })
     );
-    await releaseIdempotency(envelope.requestId);
+    await releaseIdempotency(envelope.requestId, awsRequestId);
     await recordUpstreamFailureInDynamoDB({
       tableName: BUCKET_TABLE_NAME,
       serviceId: envelope.serviceId,
@@ -409,8 +489,18 @@ async function executeExternalCall(
 export const handler = async (event, context = {}) => {
   const awsRequestId = context?.awsRequestId || "local";
   const records = event?.Records || [];
-  if (!records.length || !MOCK_API_URL) {
+  if (!records.length) {
     return { batchItemFailures: [] };
+  }
+  if (!MOCK_API_URL) {
+    console.error(
+      JSON.stringify({
+        event: "MISSING_MOCK_API_URL",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+      })
+    );
+    throw new Error("MOCK_API_URL environment variable is not configured");
   }
 
   // Step 5c: Warm SSM API key cache once before batch loop (TTL 5m + in-flight dedup)
@@ -468,53 +558,76 @@ export const handler = async (event, context = {}) => {
       continue;
     }
 
-    // Step 6a: Claim idempotency lock once before inner while loop
-    const claimed = await claimIdempotency(envelope.requestId);
-    if (!claimed) {
-      console.info(
+    let claimed = false;
+    let granted = false;
+    let grantedClass = msgClass;
+
+    try {
+      // Step 6a: Claim idempotency lock once before inner while loop
+      claimed = await claimIdempotency(envelope.requestId);
+      if (!claimed) {
+        console.info(
+          JSON.stringify({
+            event: "DUPLICATE_SKIPPED",
+            queueRole: QUEUE_ROLE,
+            awsRequestId,
+            requestId: envelope.requestId,
+          })
+        );
+        continue;
+      }
+
+      const svcConfig = getServiceConfig(envelope.serviceId);
+      let yieldBackoffMs = 150;
+
+      // Inner while loop (Steps 6b/6c/7b): NEVER loops back to 6a!
+      while (context.getRemainingTimeInMillis() > SAFETY_MARGIN_MS) {
+        const tokenRes = await tryAcquireTokenFromDynamoDB({
+          tableName: BUCKET_TABLE_NAME,
+          serviceId: svcConfig.serviceId,
+          capacity: svcConfig.capacity,
+          refillRatePerSec: svcConfig.refillRatePerSec,
+          msg: envelope,
+          agingThresholdMs: AGING_THRESHOLD_MS,
+        });
+
+        if (tokenRes.allowed) {
+          granted = true;
+          grantedClass = tokenRes.msgClass;
+          break;
+        }
+
+        const waitMs =
+          tokenRes.reason === "YIELD_TO_HIGH"
+            ? Math.min(yieldBackoffMs, 600)
+            : Math.min(tokenRes.retryAfterMs || 150, 500);
+        yieldBackoffMs = Math.min(yieldBackoffMs * 1.5, 600);
+        await sleep(waitMs);
+      }
+    } catch (err) {
+      console.error(
         JSON.stringify({
-          event: "DUPLICATE_SKIPPED",
+          event: "DISPATCH_LOOP_ERROR",
           queueRole: QUEUE_ROLE,
           awsRequestId,
           requestId: envelope.requestId,
+          error: err.message,
         })
       );
-      continue;
-    }
-
-    const svcConfig = getServiceConfig(envelope.serviceId);
-    let granted = false;
-    let grantedClass = msgClass;
-    let yieldBackoffMs = 150;
-
-    // Inner while loop (Steps 6b/6c/7b): NEVER loops back to 6a!
-    while (context.getRemainingTimeInMillis() > SAFETY_MARGIN_MS) {
-      const tokenRes = await tryAcquireTokenFromDynamoDB({
-        tableName: BUCKET_TABLE_NAME,
-        serviceId: svcConfig.serviceId,
-        capacity: svcConfig.capacity,
-        refillRatePerSec: svcConfig.refillRatePerSec,
-        msg: envelope,
-        agingThresholdMs: AGING_THRESHOLD_MS,
-      });
-
-      if (tokenRes.allowed) {
-        granted = true;
-        grantedClass = tokenRes.msgClass;
-        break;
+      if (claimed) {
+        await releaseIdempotency(envelope.requestId, awsRequestId);
       }
-
-      const waitMs =
-        tokenRes.reason === "YIELD_TO_HIGH"
-          ? Math.min(yieldBackoffMs, 600)
-          : Math.min(tokenRes.retryAfterMs || 150, 500);
-      yieldBackoffMs = Math.min(yieldBackoffMs * 1.5, 600);
-      await sleep(waitMs);
+      const unfiredRecords = validItems.slice(i).map((x) => x.record);
+      await postponeBatchVisibility(unfiredRecords, 5, awsRequestId);
+      for (const r of unfiredRecords) {
+        batchItemFailures.push({ itemIdentifier: r.messageId });
+      }
+      break;
     }
 
     // Steps 7c / 7c': Early exit when remainingTime <= 8s
     if (!granted) {
-      await releaseIdempotency(envelope.requestId);
+      await releaseIdempotency(envelope.requestId, awsRequestId);
       const unfiredRecords = validItems.slice(i).map((x) => x.record);
       await postponeBatchVisibility(unfiredRecords, 5, awsRequestId);
       for (const r of unfiredRecords) {
@@ -530,7 +643,11 @@ export const handler = async (event, context = {}) => {
         record,
         envelope,
         grantedClass,
-        awsRequestId
+        awsRequestId,
+        () =>
+          typeof context.getRemainingTimeInMillis === "function"
+            ? context.getRemainingTimeInMillis()
+            : Infinity
       ),
     });
   }

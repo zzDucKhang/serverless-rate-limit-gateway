@@ -3,6 +3,7 @@ let cachedApiKey = "";
 let cachedAtMs = 0;
 let inFlightPromise = null;
 let inFlightIsForce = false;
+let cacheEpoch = 0;
 let customFetcherForTest = null;
 
 export const DEFAULT_SSM_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -55,24 +56,32 @@ export async function getMockApiKey({ forceRefresh = false, nowMs = Date.now() }
   const paramName =
     process.env.MOCK_API_KEY_PARAM || "/rate-limit-gateway/mock-api-key";
   const isForcedCall = Boolean(forceRefresh);
+  const startEpoch = cacheEpoch;
 
   const fetchPromise = (async () => {
     const value = await fetchParameterValue(paramName);
     if (!value) {
       throw new Error(`SSM parameter '${paramName}' is empty or missing`);
     }
-    cachedApiKey = value;
-    cachedAtMs = Date.now();
-    if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
-      console.info(
-        JSON.stringify({
-          event: isForcedCall ? "SSM_CACHE_FORCE_REFRESHED" : "SSM_CACHE_LOADED",
-          paramName,
-          ttlMs,
-        })
-      );
+    // Avoid stale non-force write overwriting a newer forceRefresh result
+    if (isForcedCall || cacheEpoch === startEpoch) {
+      cachedApiKey = value;
+      cachedAtMs = Date.now();
+      if (isForcedCall) {
+        cacheEpoch += 1;
+      }
+      if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
+        console.info(
+          JSON.stringify({
+            event: isForcedCall ? "SSM_CACHE_FORCE_REFRESHED" : "SSM_CACHE_LOADED",
+            paramName,
+            ttlMs,
+          })
+        );
+      }
+      return cachedApiKey;
     }
-    return cachedApiKey;
+    return cachedApiKey || value;
   })();
 
   inFlightPromise = fetchPromise;
@@ -93,6 +102,7 @@ export function resetMockApiKeyCache() {
   cachedAtMs = 0;
   inFlightPromise = null;
   inFlightIsForce = false;
+  cacheEpoch = 0;
 }
 
 export function setSsmFetcherForTest(fn) {

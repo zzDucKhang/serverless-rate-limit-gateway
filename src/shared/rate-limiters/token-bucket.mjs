@@ -76,8 +76,9 @@ export function calculateNextBucketState(
   const agedQuota = options.agedQuota ?? DEFAULT_AGED_QUOTA;
   const highIdleMs = options.highIdleMs ?? DEFAULT_HIGH_IDLE_MS;
 
-  const nowSec = Math.floor(nowMs / 1000);
-  const msInSec = nowMs % 1000;
+  const effectiveNowMs = Math.max(nowMs, state.lastRefillMs ?? nowMs);
+  const nowSec = Math.floor(effectiveNowMs / 1000);
+  const msInSec = effectiveNowMs % 1000;
 
   const windowSec = state.windowSec ?? nowSec;
   const windowUsed = windowSec === nowSec ? state.windowUsed ?? 0 : 0;
@@ -85,7 +86,7 @@ export function calculateNextBucketState(
   const lastHighTs = state.lastHighTs ?? 0;
   const blockedUntilMs = state.blockedUntilMs ?? 0;
 
-  const elapsedMs = Math.max(0, nowMs - (state.lastRefillMs ?? nowMs));
+  const elapsedMs = Math.max(0, effectiveNowMs - (state.lastRefillMs ?? effectiveNowMs));
   const refilledTokens = (elapsedMs / 1000) * refillRatePerSec;
   const availableTokens = Math.min(
     capacity,
@@ -165,11 +166,11 @@ export function calculateNextBucketState(
     allowed: true,
     reason: "ADMITTED",
     remainingTokens: Number((availableTokens - 1).toFixed(4)),
-    nextLastRefillMs: nowMs,
+    nextLastRefillMs: effectiveNowMs,
     nextWindowSec: nowSec,
     nextWindowUsed: windowUsed + 1,
     nextAgedUsed: msgClass === "AGED_LOW" ? agedUsed + 1 : agedUsed,
-    nextLastHighTs: msgClass === "HIGH" ? nowMs : lastHighTs,
+    nextLastHighTs: msgClass === "HIGH" ? Math.max(effectiveNowMs, lastHighTs) : lastHighTs,
     retryAfterMs: 0,
   };
 }

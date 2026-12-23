@@ -108,6 +108,35 @@ function fetchCompletedBatch(ids) {
   return map;
 }
 
+function printSessionBanner() {
+  const identity = awsJson(["sts", "get-caller-identity"]);
+  console.log("=== [SESSION] Dinh danh phien kiem thu (Evidence CLI) ===");
+  console.log(
+    `  -> Account ID: ${identity?.Account ?? "N/A"} | Region: ${REGION} | EnvPrefix: ${ENV_PREFIX} | Time: ${new Date().toISOString()}`
+  );
+  if (identity?.Arn) {
+    console.log(`  -> Principal: ${identity.Arn}`);
+  }
+}
+
+function getQueueVisibleCount(queueName) {
+  const qUrlRes = awsJson(["sqs", "get-queue-url", "--queue-name", queueName]);
+  const dlqUrl = qUrlRes?.QueueUrl;
+  if (!dlqUrl) return { dlqUrl: "", count: 0 };
+  const attr = awsJson([
+    "sqs",
+    "get-queue-attributes",
+    "--queue-url",
+    dlqUrl,
+    "--attribute-names",
+    "ApproximateNumberOfMessages",
+  ]);
+  return {
+    dlqUrl,
+    count: Number(attr?.Attributes?.ApproximateNumberOfMessages || 0),
+  };
+}
+
 function printLambdaRcAndEsmSummary() {
   console.log("\n=== [CHECK] Xac minh Lambda Reserved Concurrency & SQS ESM (Evidence #07) ===");
   const fns = [
@@ -170,7 +199,12 @@ async function test0_IngressApiKeyAndValidator() {
     400,
     `Ky vong 400 tu RequestValidator khi requestId la number, nhan ${badSchema.status}`
   );
-  console.log("  -> PASS: API Gateway chan thieu/sai x-api-key (403) va body sai schema (400).");
+  assert.equal(
+    badSchema.body?.message,
+    "Invalid request body",
+    `Ky vong bi chan tai API Gateway IngressRequestValidator ("Invalid request body"), nhan: ${JSON.stringify(badSchema.body)}`
+  );
+  console.log("  -> PASS: API Gateway chan thieu/sai x-api-key (403) va body sai schema (400 - Invalid request body).");
 }
 
 async function test1_MockApiAuthAndHardLimit() {
@@ -224,8 +258,16 @@ async function test1_MockApiAuthAndHardLimit() {
   const otherStatuses = burst
     .filter((r) => r.status !== 200 && r.status !== 429)
     .map((r) => r.status);
+  const okEpochs = [
+    ...new Set(
+      burst
+        .filter((r) => r.status === 200)
+        .map((r) => r.body?.secondEpoch)
+        .filter((v) => v !== undefined)
+    ),
+  ];
   console.log(
-    `  -> 8 req hoan tat trong ${elapsedMs}ms | 200 OK=${okCount}, 429=${throttledCount}, Khac=[${otherStatuses.join(",")}]`
+    `  -> 8 req hoan tat trong ${elapsedMs}ms | epochs=[${okEpochs.join(",")}] | 200 OK=${okCount}, 429=${throttledCount}, Khac=[${otherStatuses.join(",")}]`
   );
   assert.equal(otherStatuses.length, 0);
   assert.equal(okCount, 5);
@@ -255,6 +297,15 @@ async function test2_ProducerValidationAndRouting() {
   assert.equal(okHigh.body.requestId, idemId);
   assert.equal(okHigh.body.priority, "high");
 
+  // Send duplicate Idempotency-Key to exercise Consumer branch 6a' (DUPLICATE_SKIPPED)
+  const dupHigh = await postJson(
+    DISPATCH_URL,
+    { payload: { msg: "hello-high-duplicate" } },
+    { ...auth, "X-Priority": "high", "Idempotency-Key": idemId }
+  );
+  assert.equal(dupHigh.status, 202);
+  assert.equal(dupHigh.body.requestId, idemId);
+
   const okLow = await postJson(
     DISPATCH_URL,
     { requestId: `t2-low-${Date.now()}`, payload: { msg: "hello-low" } },
@@ -262,7 +313,9 @@ async function test2_ProducerValidationAndRouting() {
   );
   assert.equal(okLow.status, 202);
   assert.equal(okLow.body.priority, "low");
-  console.log("  -> PASS: Producer validate, doc Idempotency-Key va dinh tuyen dung.");
+  console.log(
+    `  -> PASS: Producer validate, doc Idempotency-Key (kem 1 ban trung ${idemId} de kiem chung DUPLICATE_SKIPPED) va dinh tuyen dung.`
+  );
 }
 
 async function test3_PriorityAndRateLimiting() {
@@ -428,6 +481,14 @@ async function test4_ErrorHandlingAndDlq() {
     "\n=== [TEST 4] Error Handling: 400 (DROPPED_400) vs 500 (Retry -> CB >=3 -> DLQ) ==="
   );
   const auth = { "x-api-key": INGRESS_API_KEY };
+  const dlqName = `${ENV_PREFIX}-high-priority-dlq`;
+  const { dlqUrl, count: initialDlqCount } = WAIT_DLQ
+    ? getQueueVisibleCount(dlqName)
+    : { dlqUrl: "", count: 0 };
+  if (WAIT_DLQ) {
+    console.log(`  -> So tin ban dau trong ${dlqName}: ${initialDlqCount}`);
+  }
+
   const id400 = `t4-err400-${Date.now()}`;
   const id500 = `t4-err500-${Date.now()}`;
 
@@ -444,28 +505,31 @@ async function test4_ErrorHandlingAndDlq() {
   assert.equal(r400.status, 202);
   assert.equal(r500.status, 202);
 
-  await sleep(5000);
-  const item400 = awsJson([
-    "dynamodb",
-    "get-item",
-    "--table-name",
-    "gateway-idempotency",
-    "--key",
-    JSON.stringify({ request_id: { S: id400 } }),
-  ]);
-  assert.equal(item400?.Item?.status?.S, "DROPPED_400");
+  // Poll gateway-idempotency up to ~20s in case HIGH queue still drains from test5
+  let status400 = "";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await sleep(2000);
+    const item400 = awsJson([
+      "dynamodb",
+      "get-item",
+      "--table-name",
+      "gateway-idempotency",
+      "--key",
+      JSON.stringify({ request_id: { S: id400 } }),
+    ]);
+    status400 = item400?.Item?.status?.S || "";
+    if (status400 === "DROPPED_400") break;
+  }
+  assert.equal(
+    status400,
+    "DROPPED_400",
+    `Ky vong ${id400} dat DROPPED_400 trong 20s, nhan: "${status400 || "NOT_FOUND"}"`
+  );
   console.log("  -> PASS: Loi 400 bi loai bo ngay (DROPPED_400).");
 
   if (WAIT_DLQ) {
-    console.log(`  -> Dang doi ~90s xac minh tin 500 roi vao ${ENV_PREFIX}-high-priority-dlq...`);
-    const qUrlRes = awsJson([
-      "sqs",
-      "get-queue-url",
-      "--queue-name",
-      `${ENV_PREFIX}-high-priority-dlq`,
-    ]);
-    const dlqUrl = qUrlRes?.QueueUrl;
-    let dlqCount = 0;
+    console.log(`  -> Dang doi ~90s xac minh tin 500 tang so luong trong ${dlqName} (> ${initialDlqCount})...`);
+    let dlqCount = initialDlqCount;
     for (let i = 0; i < 12; i++) {
       await sleep(10000);
       const attr = awsJson([
@@ -477,10 +541,15 @@ async function test4_ErrorHandlingAndDlq() {
         "ApproximateNumberOfMessages",
       ]);
       dlqCount = Number(attr?.Attributes?.ApproximateNumberOfMessages || 0);
-      if (dlqCount > 0) break;
+      if (dlqCount > initialDlqCount) break;
     }
-    assert.ok(dlqCount > 0, `Tin 500 phai redrive vao ${ENV_PREFIX}-high-priority-dlq`);
-    console.log(`  -> PASS: ${ENV_PREFIX}-high-priority-dlq ghi nhan ${dlqCount} message.`);
+    assert.ok(
+      dlqCount > initialDlqCount,
+      `Tin 500 phai redrive vao ${dlqName} (initial=${initialDlqCount}, current=${dlqCount})`
+    );
+    console.log(
+      `  -> PASS: ${dlqName} tang tu ${initialDlqCount} -> ${dlqCount} message.`
+    );
   } else {
     console.log(
       "  -> Tin 500 dang retry (~75-85s) de vao DLQ (them --wait-dlq de doi xac minh tu dong)."
@@ -490,6 +559,7 @@ async function test4_ErrorHandlingAndDlq() {
 
 (async () => {
   try {
+    printSessionBanner();
     printLambdaRcAndEsmSummary();
     await test0_IngressApiKeyAndValidator();
     await test1_MockApiAuthAndHardLimit();
