@@ -122,13 +122,61 @@ Resources:
         - Key: Owner
           Value: !Ref OwnerTag
 
-  GatewayQueuesPolicy:
+  HighPriorityQueuePolicy:
     Type: AWS::SQS::QueuePolicy
     Properties:
       Queues:
         - !Ref HighPriorityQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "sqs:*"
+            Resource: !GetAtt HighPriorityQueue.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  LowPriorityQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
         - !Ref LowPriorityQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "sqs:*"
+            Resource: !GetAtt LowPriorityQueue.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  HighPriorityDLQPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
         - !Ref HighPriorityDLQ
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "sqs:*"
+            Resource: !GetAtt HighPriorityDLQ.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  LowPriorityDLQPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
         - !Ref LowPriorityDLQ
       PolicyDocument:
         Version: "2012-10-17"
@@ -137,11 +185,7 @@ Resources:
             Effect: Deny
             Principal: "*"
             Action: "sqs:*"
-            Resource:
-              - !GetAtt HighPriorityQueue.Arn
-              - !GetAtt LowPriorityQueue.Arn
-              - !GetAtt HighPriorityDLQ.Arn
-              - !GetAtt LowPriorityDLQ.Arn
+            Resource: !GetAtt LowPriorityDLQ.Arn
             Condition:
               Bool:
                 aws:SecureTransport: "false"
