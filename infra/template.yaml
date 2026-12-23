@@ -664,7 +664,15 @@ Resources:
           - Sid: DenyInsecureTransport
             Effect: Deny
             Principal: "*"
-            Action: "sns:*"
+            Action:
+              - "sns:Publish"
+              - "sns:Subscribe"
+              - "sns:GetTopicAttributes"
+              - "sns:SetTopicAttributes"
+              - "sns:AddPermission"
+              - "sns:RemovePermission"
+              - "sns:DeleteTopic"
+              - "sns:ListSubscriptionsByTopic"
             Resource: !Ref AlertsTopic
             Condition:
               Bool:
