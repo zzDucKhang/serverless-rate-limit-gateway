@@ -1,10 +1,14 @@
 # AI USAGE DECLARATION – APPENDIX B
-- **Course / Class:** Cloud Computing (Đợt 2 – HK1 2026–2027)
-- **Project Title:** Calling Rate-Limited External APIs with Priority Queues and Token Bucket (`rate-limited-api-gateway` – Group: Serverless)
-- **Student (Name – ID):** Đinh Đức Khang – `24110239`
-- **Instructor:** TS. Huỳnh Xuân Phụng
+
+* **Course / Class:** Cloud Computing (Đợt 2 – HK1 2026–2027)
+* **Project Title:** Calling Rate-Limited External APIs with Priority Queues and Token Bucket (`rate-limited-api-gateway` – Group: Serverless)
+* **Student (Name – ID):** Đinh Đức Khang – `24110239`
+* **Instructor:** TS. Huỳnh Xuân Phụng
+
 ---
+
 ## 1. Chi tiết sử dụng công cụ AI – Tuần 1 (09/12/2026 – 10/12/2026)
+
 | Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
 | :--- | :--- | :--- | :--- |
 | **Mục 1 – Ràng buộc AWS Learner Lab** ([`docs/week1/report.md`](docs/week1/report.md)) | Gemini | Tổng hợp các giới hạn tài nguyên của AWS Academy Learner Lab từ *Student Project Guide* và đối chiếu với kiến trúc Serverless. | Đối chiếu trực tiếp với tài khoản Learner Lab `[197937]` (`381491897911`, Region `us-east-1`), tự tính toán phương án phân bổ hạn mức `10 concurrent executions` cho các hàm Lambda. |
@@ -12,8 +16,11 @@
 | **Mục 3 – Sơ đồ Hệ thống & Tuần tự v1** ([`architecture-v1.drawio.xml`](docs/week1/architecture-v1.drawio.xml), [`sequence-flow-v1.drawio.xml`](docs/week1/sequence-flow-v1.drawio.xml)) | **No AI used** | Không sử dụng AI để tạo hay xuất sơ đồ v1. | Sinh viên tự nghiên cứu chuyên sâu trong 8.0 giờ và tự vẽ hoàn chỉnh cả 2 sơ đồ (`System Architecture` và `Sequence Diagram`) trên Draw.io bằng bộ icon AWS chính thức. |
 | **Mục 4 – Đặc tả API & Khung mã Token Bucket v1** ([`src/`](src/), [`tests/token-bucket.test.mjs`](tests/token-bucket.test.mjs)) | Gemini | Sinh khung mã nguồn Node.js ban đầu (`producer`, `consumer`, `mock-api`), gợi ý cấu trúc JSON envelope cho SQS và công thức nạp token + `ConditionExpression` trên DynamoDB. | Tự kiểm chứng toán học công thức nạp token (`5 req/s`), chỉnh sửa lại handler và triển khai 6 test cases kiểm tra biên (`npm test` pass 6/6); hiểu rõ từng dòng code. |
 | **Mục 5 – Script Hạ tầng Nền tảng** ([`scripts/week1-setup-foundation.ps1`](scripts/week1-setup-foundation.ps1)) | Gemini | Sinh khung lệnh AWS CLI PowerShell để kiểm tra `LabRole`, Default VPC và tạo S3 Bucket kèm Block Public Access và Tags. | Trực tiếp chạy script trên tài khoản AWS Learner Lab `381491897911`, xác minh kết quả trên AWS Console và lưu 8 ảnh minh chứng gốc vào [`evidence/week1/`](evidence/week1/). |
+
 ---
+
 ## 2. Chi tiết sử dụng công cụ AI – Tuần 2 (15/12/2026 – 17/12/2026)
+
 | Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
 | :--- | :--- | :--- | :--- |
 | **Rà soát kiến trúc v1 & Tái thiết kế v2.1 (PA4 Hardened)** ([`docs/week2/report.md`](docs/week2/report.md)) | Gemini | Trao đổi đối chiếu thiết kế v1 với giáo trình *AWS Academy Cloud Developing* (Modules 2–14, đặc biệt Module 7 về Pull model / stateless / không gọi chéo Lambda) và kiểm chứng tính khả thi khi kết hợp ý tưởng lập lịch CPU của sinh viên với Dual-Guard Token Bucket trên DynamoDB. | **Sinh viên tự đề xuất ý tưởng áp dụng thuật toán lập lịch CPU (Priority Scheduling with Aging lấy cảm hứng từ MLFQ)** để giải quyết bài toán bỏ đói (*starvation*) của hàng đợi `LOW`; tự đọc đối chiếu giáo trình, chốt phương án tách 2 Consumer với SQS ESM (`BatchSize=5`, `MaxConcurrency=2`), tự quy hoạch quỹ `RC = 4/2/2/2` và chọn các ngưỡng `GUARD_START_MS=850`, `HIGH_IDLE_MS=1100`, `AGING_THRESHOLD_MS=15000`. |
@@ -22,10 +29,25 @@
 | **Hạ tầng IaC & Script triển khai** ([`infra/template.yaml`](infra/template.yaml), [`scripts/deploy.sh`](scripts/deploy.sh), [`scripts/cleanup.sh`](scripts/cleanup.sh)) | Gemini | Sinh template CloudFormation 1-Stack tương thích `LabRole` (`37` tài nguyên, Dashboard 5 widget, 3 Alarms, SNS) và script bash `deploy.sh` (đóng gói `.zip` + mã băm SHA-256) / `cleanup.sh`. | Tự rà soát thụt lề YAML, tham số `Runtime: nodejs22.x`, tag `Project`/`Owner`, chạy trực tiếp `deploy.sh` trên Learner Lab (`381491897911`, `us-east-1`), kiểm chứng stack `CREATE_COMPLETE`, lưu 11 ảnh minh chứng vào `evidence/week2/` và chạy `cleanup.sh` dọn sạch cuối phiên. |
 | **Component Test end-to-end trên AWS** ([`tests/week2-component-test.mjs`](tests/week2-component-test.mjs)) | Gemini | Sinh mã kịch bản kiểm thử 5 thành phần trên AWS thật và hỗ trợ sửa lỗi (chia nhịp burst khớp `RC = 4/2/2/2`, đổi thứ tự Test 5 trước Test 4, polling DynamoDB bằng `batch-get-item`, xử lý lỗi bộ nhớ `fetch`/WASM trên terminal Learner Lab bằng `node:http`/`node:https`). | Tự chỉnh sửa code test, commit/push lên GitHub, kéo về chạy trực tiếp trên tài khoản AWS Learner Lab với cờ `--full-aging` (`5/5` kịch bản PASS) và tự đối chiếu số liệu thực tế trên CloudWatch Dashboard, SQS DLQ và DynamoDB. |
 | **Tài liệu & Báo cáo Tuần 2** ([`docs/week2/tasks.md`](docs/week2/tasks.md), [`logs/week2.md`](logs/week2.md), [`docs/week2/report.md`](docs/week2/report.md), [`README.md`](README.md)) | Gemini | Hỗ trợ rà soát cấu trúc báo cáo, đối chiếu các tiêu chí Rubric & Modules 2–14 và kiểm tra tính nhất quán số liệu chéo giữa tài liệu và ảnh chụp. | Sinh viên tự ghi nhận ngày/số giờ làm việc thực tế (`15.0h`), đối chiếu từng con số đo thực tế (`3692ms`, `97.03%`, `version=208`, `22/37` tài nguyên gắn tag, `$0/$50`) và kiểm tra toàn bộ liên kết file/ảnh. |
+
 ---
-## 3. Tổng hợp đóng góp thành viên (Team Contribution)
+
+## 3. Chi tiết sử dụng công cụ AI – Tuần 3 (21/12/2026 – 24/12/2026)
+
+| Part of the work | AI tool | What you asked / used it for | How you checked and adapted the result |
+| :--- | :--- | :--- | :--- |
+| **Nâng cấp Sơ đồ Kiến trúc & Sequence v3** ([`architecture-v3.drawio.xml`](docs/week3/architecture-v3.drawio.xml), [`sequence-flow-v3.drawio.xml`](docs/week3/sequence-flow-v3.drawio.xml)) | Gemini | Trao đổi rà soát các điểm thiếu sót từ v2.1 (tách cụm Simulated External System thành 3 node, bổ sung `AWS X-Ray`, `CloudTrail Event History`, chia 3 phase luồng tuần tự, thêm bước `1b`, `5c`, `6.0`, `7c`, nhánh `9c–11c'` `forceRefresh`, `12`, `13`). | Sinh viên tự căn chỉnh trực quan bố cục trên Draw.io, đối chiếu từng nhãn/nhánh lỗi với hạ tầng v3 và tự xuất bộ ảnh `.png` vào `docs/week3/images/`. |
+| **Đồng bộ Mã nguồn v3, Vá lỗi biên & 16 Unit Test** ([`src/`](src/), [`tests/token-bucket.test.mjs`](tests/token-bucket.test.mjs)) | Gemini | Rà soát mã nguồn v3 để phát hiện và gợi ý vá các lỗi biên: `try/catch` từng message trong `consumer`, cô lập lỗi SSM `forceRefresh` khỏi `consecutive_5xx`, guard `remainingTime > 4500ms`, `cacheEpoch` + TTL `5m` trong `ssm-cache.mjs`, `parseRetryAfterMs` + `effectiveNowMs` chống clock skew trong `token-bucket.mjs`, `timingSafeEqual` trong `mock-api`, và mở rộng bộ Unit Test từ `11` lên `16` kịch bản. | Tự đọc hiểu, rà soát từng thay đổi (bao gồm kiểm chứng `cacheEpoch` qua đọc mã nguồn), chạy `npm run lint:syntax` và `npm test` (`16/16` PASS trong `139.64ms`) trước khi đóng gói triển khai. |
+| **Bảo mật, IaC v3 & Script triển khai** ([`infra/template.yaml`](infra/template.yaml), [`scripts/deploy.sh`](scripts/deploy.sh), [`scripts/cleanup-s3-versions.sh`](scripts/cleanup-s3-versions.sh)) | Gemini | Hỗ trợ hoàn thiện template CloudFormation v3 (`45` tài nguyên khi bật `AlertEmail`: `RequireIngressApiKey="true"`, `IngressRequestModel`/`IngressRequestValidator`, `4` SQS `QueuePolicy`, SNS `TopicPolicy`, Mock HTTP API v2 throttling `10/20 rps`, DLQ Alarm `Statistic: Maximum`, gắn `Tags` cho 3 Alarms & Dashboard, `IntegrationLatency`, `OldestAge`) và nâng cấp `deploy.sh` (S3 HTTPS-only + Lifecycle `30d`). | Tự chạy triển khai trực tiếp trên AWS Learner Lab (`381491897911`, `us-east-1`), xác minh stack `UPDATE_COMPLETE`, kiểm tra trực tiếp trên Console & CLI (`26/45` tài nguyên gắn tag, `Batch size: 5`, `Maximum concurrency: 2`), và xác nhận SNS Email `Confirmed`. |
+| **Integration Test v3 & Giám sát thực tế** ([`tests/week3-integration-test.mjs`](tests/week3-integration-test.mjs)) | Gemini | Sinh kịch bản kiểm thử tích hợp v3 (`Test 0` → `Test 5`) và hỗ trợ vá `test5_MlfqAging()` (preload `10` tin `HIGH` + đợi `last_high_ts` cập nhật trước khi gửi `LOW` + assert `>= 15000ms`). | Trực tiếp chạy `node tests/week3-integration-test.mjs --full-aging --wait-dlq` trên AWS thật (`6/6` kịch bản PASS, `AGED_LOW = 15185ms`, DLQ `1 -> 2`), kích hoạt cả 2 Alarm `In alarm` và nhận đủ 2 email cảnh báo thật, tự kiểm tra Dashboard v3, Logs Insights, X-Ray và CloudTrail Event History, lưu minh chứng vào [`evidence/week3/`](evidence/week3/). |
+| **Tài liệu & Báo cáo Tuần 3** ([`docs/week3/report.md`](docs/week3/report.md), [`docs/week3/tasks.md`](docs/week3/tasks.md), [`logs/week3.md`](logs/week3.md), [`README.md`](README.md)) | Gemini | Hỗ trợ rà soát tính nhất quán số liệu chéo giữa 22 ảnh minh chứng, báo cáo kỹ thuật (Shared Responsibility, đề xuất 4 IAM Role least-privilege, phân tích Dashboard `08` & CloudTrail `11`), bảng công việc và worklog. | Sinh viên tự đối chiếu từng mốc thời gian UTC/UTC+7, số liệu đo thực tế (`14.0h`, `$0.1 / $50`, `98.57%`, `15185ms`, `22/22` ảnh đã lưu) và kiểm tra toàn bộ liên kết GitHub. |
+
+---
+
+## 4. Tổng hợp đóng góp thành viên (Team Contribution)
+
 | Student | Main responsibilities | Total hours (4 weeks) | Signature |
 | :--- | :--- | :---: | :--- |
-| **Student 1:** Đinh Đức Khang (`24110239`) | Thực hiện toàn bộ dự án (nhóm 01 thành viên): Nghiên cứu dịch vụ & giới hạn Learner Lab, thiết kế kiến trúc & vẽ sơ đồ Draw.io, lập trình Serverless Backend (Node.js), viết CloudFormation IaC, triển khai/kiểm thử/dọn dẹp trên AWS (`us-east-1`), giám sát và viết báo cáo. | **29.5h** *(Tuần 1: 14.5h · Tuần 2: 15.0h; tiếp tục cập nhật Tuần 3–4)* | *Đinh Đức Khang* |
+| **Student 1:** Đinh Đức Khang (`24110239`) | Thực hiện toàn bộ dự án (nhóm 01 thành viên): Nghiên cứu dịch vụ & giới hạn Learner Lab, thiết kế kiến trúc & vẽ sơ đồ Draw.io, lập trình Serverless Backend (Node.js), viết CloudFormation IaC, triển khai/kiểm thử/dọn dẹp trên AWS (`us-east-1`), bảo mật, giám sát và viết báo cáo. | **43.5h** *(Tuần 1: 14.5h · Tuần 2: 15.0h · Tuần 3: 14.0h; tiếp tục cập nhật Tuần 4)* | *Đinh Đức Khang* |
 
 We declare that this project is our own work, carried out in our AWS Learner Lab account, and that all AI assistance and external sources are acknowledged above.
