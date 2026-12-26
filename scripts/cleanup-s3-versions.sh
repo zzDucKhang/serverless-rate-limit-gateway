@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REGION="us-east-1"
-BUCKET="rate-limit-gateway-24110239-us-east-1"
+REGION="${AWS_REGION:-us-east-1}"
+BUCKET="${ARTIFACTS_BUCKET:-rate-limit-gateway-24110239-us-east-1}"
 
-echo "=== Xoa toan bo object Versions & DeleteMarkers tren s3://${BUCKET} ==="
+echo "=== Xoa toan bo object Versions & DeleteMarkers tren s3://${BUCKET} (${REGION}) ==="
 aws s3api list-object-versions \
   --bucket "$BUCKET" \
   --region "$REGION" \
@@ -12,7 +12,9 @@ aws s3api list-object-versions \
   --output text \
   --no-cli-pager |
 while IFS=$'\t' read -r key vid; do
-  [ "$key" = "None" ] || [ -z "$key" ] && continue
+  if [ "$key" = "None" ] || [ -z "$key" ] || [ "$vid" = "None" ] || [ -z "$vid" ]; then
+    continue
+  fi
   echo "  -> Deleting Version: $key ($vid)"
   aws s3api delete-object \
     --bucket "$BUCKET" \
@@ -29,7 +31,9 @@ aws s3api list-object-versions \
   --output text \
   --no-cli-pager |
 while IFS=$'\t' read -r key vid; do
-  [ "$key" = "None" ] || [ -z "$key" ] && continue
+  if [ "$key" = "None" ] || [ -z "$key" ] || [ "$vid" = "None" ] || [ -z "$vid" ]; then
+    continue
+  fi
   echo "  -> Deleting DeleteMarker: $key ($vid)"
   aws s3api delete-object \
     --bucket "$BUCKET" \
@@ -45,3 +49,4 @@ aws s3api list-object-versions \
   --region "$REGION" \
   --query '{Versions: Versions, DeleteMarkers: DeleteMarkers}' \
   --no-cli-pager
+echo "(Luu y: Script chi lam rong object/version, giu lai vo bucket. Neu muon xoa han bucket, chay: aws s3 rb s3://${BUCKET} --region ${REGION})"
