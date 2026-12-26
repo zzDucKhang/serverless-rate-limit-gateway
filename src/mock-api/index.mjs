@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { getMockApiKey } from "../shared/ssm-cache.mjs";
 import { publishMockMetrics } from "../shared/metrics.mjs";
 
@@ -35,10 +35,12 @@ function getHeader(headers, targetName) {
 }
 
 function safeEqualSecret(provided, expected) {
-  const a = Buffer.from(String(provided || ""), "utf8");
-  const b = Buffer.from(String(expected || ""), "utf8");
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
+  const p = String(provided || "");
+  const e = String(expected || "");
+  if (!p || !e) return false;
+  const hashA = createHash("sha256").update(p, "utf8").digest();
+  const hashB = createHash("sha256").update(e, "utf8").digest();
+  return timingSafeEqual(hashA, hashB);
 }
 
 function jsonResponse(statusCode, payload, extraHeaders = {}) {
@@ -54,8 +56,7 @@ export const handler = async (event) => {
   const providedKey = String(getHeader(headers, "x-mock-api-key") || "");
   const expectedKey = await getMockApiKey();
 
-  // Step 8a: Reject unauthorized or invalid JSON immediately (skip 8b ADD & 8c EMF)
-  if (expectedKey && !safeEqualSecret(providedKey, expectedKey)) {
+  if (!expectedKey || !safeEqualSecret(providedKey, expectedKey)) {
     return jsonResponse(401, { error: "Unauthorized: invalid X-Mock-Api-Key" });
   }
 
@@ -73,10 +74,10 @@ export const handler = async (event) => {
     return jsonResponse(400, { error: "Request body must be a JSON object" });
   }
 
-  // Step 8b: Atomic ADD req_count per second_epoch (app checks > MAX_RPS -> 429)
   const nowSec = Math.floor(Date.now() / 1000);
   const ttlEpoch = nowSec + 300;
   const { docClient, UpdateCommand } = await getDdbBundle();
+
   const counterRes = await docClient.send(
     new UpdateCommand({
       TableName: MOCK_WINDOW_TABLE,
@@ -93,7 +94,6 @@ export const handler = async (event) => {
   const countInWindow = Number(counterRes.Attributes?.req_count || 1);
   const isThrottled = countInWindow > MAX_RPS;
 
-  // Step 8c: Emit Mock API EMF for ALL valid requests passing 8a
   publishMockMetrics({
     observedCountInSec: countInWindow,
     isThrottled429: isThrottled,
