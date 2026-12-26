@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REGION="us-east-1"
-BUCKET="rate-limit-gateway-24110239-us-east-1"
-STACK_NAME="rate-limited-api-gateway-stack"
-SSM_PARAM="/rate-limit-gateway/mock-api-key"
+REGION="${AWS_REGION:-us-east-1}"
+BUCKET="${ARTIFACTS_BUCKET:-rate-limit-gateway-24110239-us-east-1}"
+STACK_NAME="${STACK_NAME:-rate-limited-api-gateway-stack}"
+SSM_PARAM="${SSM_PARAM:-/rate-limit-gateway/mock-api-key}"
+PROJECT_TAG="${PROJECT_TAG:-rate-limited-api-gateway}"
+OWNER_TAG="${OWNER_TAG:-24110239-DinhDucKhang}"
 ENV_PREFIX="${ENV_PREFIX:-rlg}"
 REQUIRE_API_KEY="${REQUIRE_API_KEY:-true}"
 ENABLE_ACCESS_LOG="${ENABLE_ACCESS_LOG:-false}"
@@ -23,13 +25,19 @@ aws cloudformation validate-template \
   --no-cli-pager >/dev/null
 echo "-> Template hop le."
 
-echo "=== 3. Kiem tra SSM SecureString ($SSM_PARAM) ==="
+echo "=== 3. Kiem tra & gan Tag cho SSM SecureString ($SSM_PARAM) ==="
 aws ssm get-parameter \
   --name "$SSM_PARAM" \
   --region "$REGION" \
   --query "Parameter.Name" \
   --output text \
   --no-cli-pager >/dev/null
+aws ssm add-tags-to-resource \
+  --resource-type "Parameter" \
+  --resource-id "$SSM_PARAM" \
+  --tags Key=Project,Value="$PROJECT_TAG" Key=Owner,Value="$OWNER_TAG" \
+  --region "$REGION" \
+  --no-cli-pager || echo "-> Canh bao: khong the cap nhat tag cho SSM Parameter (bo qua)."
 
 echo "=== 4. Cau hinh S3 (Versioning, SSE-S3, HTTPS-only Policy & Lifecycle) ==="
 aws s3api put-bucket-versioning \
@@ -37,22 +45,19 @@ aws s3api put-bucket-versioning \
   --versioning-configuration Status=Enabled \
   --region "$REGION" \
   --no-cli-pager
-
 aws s3api put-bucket-encryption \
   --bucket "$BUCKET" \
   --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}' \
   --region "$REGION" \
   --no-cli-pager
-
 aws s3api put-bucket-policy \
   --bucket "$BUCKET" \
   --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::${BUCKET}\",\"arn:aws:s3:::${BUCKET}/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}" \
   --region "$REGION" \
   --no-cli-pager
-
 aws s3api put-bucket-lifecycle-configuration \
   --bucket "$BUCKET" \
-  --lifecycle-configuration '{"Rules":[{"ID":"CleanupOldBuildVersions","Status":"Enabled","Filter":{"Prefix":"builds/"},"NoncurrentVersionExpiration":{"NoncurrentDays":30},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}}]}' \
+  --lifecycle-configuration '{"Rules":[{"ID":"CleanupOldBuildVersions","Status":"Enabled","Filter":{"Prefix":"builds/"},"NoncurrentVersionExpiration":{"NoncurrentDays":30},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}},{"ID":"CleanupOldTemplateVersions","Status":"Enabled","Filter":{"Prefix":"infra/"},"NoncurrentVersionExpiration":{"NoncurrentDays":30}}]}' \
   --region "$REGION" \
   --no-cli-pager
 
@@ -77,6 +82,7 @@ aws cloudformation deploy \
   --template-file infra/template.yaml \
   --stack-name "$STACK_NAME" \
   --region "$REGION" \
+  --no-fail-on-empty-changeset \
   --parameter-overrides \
     EnvPrefix="$ENV_PREFIX" \
     ArtifactsBucket="$BUCKET" \
@@ -86,7 +92,9 @@ aws cloudformation deploy \
     RequireIngressApiKey="$REQUIRE_API_KEY" \
     EnableApiAccessLog="$ENABLE_ACCESS_LOG" \
     AlertEmail="$ALERT_EMAIL" \
-  --tags Project=rate-limited-api-gateway Owner=24110239-DinhDucKhang \
+    ProjectTag="$PROJECT_TAG" \
+    OwnerTag="$OWNER_TAG" \
+  --tags Project="$PROJECT_TAG" Owner="$OWNER_TAG" \
   --no-cli-pager
 
 echo "=== 8. Xuat URL Endpoint & Outputs ==="
