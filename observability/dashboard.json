@@ -1,0 +1,243 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "Mock API Attempted RPS (Hard Limit <= 5 req/s) & 429 Count",
+        "region": "us-east-1",
+        "period": 60,
+        "metrics": [
+          [
+            "RateLimitedGateway",
+            "MockObservedRps",
+            {
+              "stat": "Maximum",
+              "label": "Max Attempted RPS"
+            }
+          ],
+          [
+            ".",
+            "Mock429Count",
+            {
+              "stat": "Sum",
+              "label": "429 Throttled Count"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "End-to-End Latency by Class (HIGH vs AGED_LOW vs NORMAL_LOW)",
+        "region": "us-east-1",
+        "period": 60,
+        "metrics": [
+          [
+            "RateLimitedGateway",
+            "EndToEndLatency",
+            "Class",
+            "HIGH",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            "...",
+            "AGED_LOW",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            "...",
+            "NORMAL_LOW",
+            {
+              "stat": "Average"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "Gateway Success Rate (%) via Metric Math (omits when no traffic)",
+        "region": "us-east-1",
+        "period": 60,
+        "metrics": [
+          [
+            {
+              "expression": "100 * m_succ / (m_succ + m_fail)",
+              "label": "Gateway Success Rate (%)",
+              "id": "sr"
+            }
+          ],
+          [
+            "RateLimitedGateway",
+            "SuccessCount",
+            {
+              "stat": "Sum",
+              "id": "m_succ",
+              "visible": false
+            }
+          ],
+          [
+            ".",
+            "FailCount",
+            {
+              "stat": "Sum",
+              "id": "m_fail",
+              "visible": false
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "SQS Queue Depth, DLQ & Oldest Message Age (High & Low)",
+        "region": "us-east-1",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/SQS",
+            "ApproximateNumberOfMessagesVisible",
+            "QueueName",
+            "rlg-high-priority-queue",
+            {
+              "stat": "Maximum"
+            }
+          ],
+          [
+            "...",
+            "rlg-low-priority-queue",
+            {
+              "stat": "Maximum"
+            }
+          ],
+          [
+            "...",
+            "rlg-high-priority-dlq",
+            {
+              "stat": "Maximum"
+            }
+          ],
+          [
+            "...",
+            "rlg-low-priority-dlq",
+            {
+              "stat": "Maximum"
+            }
+          ],
+          [
+            ".",
+            "ApproximateAgeOfOldestMessage",
+            "QueueName",
+            "rlg-high-priority-queue",
+            {
+              "stat": "Maximum",
+              "yAxis": "right"
+            }
+          ],
+          [
+            "...",
+            "rlg-low-priority-queue",
+            {
+              "stat": "Maximum",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 12,
+      "width": 24,
+      "height": 6,
+      "properties": {
+        "title": "API Gateway Ingress (Count, 4XX/5XX, Latency & IntegrationLatency)",
+        "region": "us-east-1",
+        "period": 60,
+        "metrics": [
+          [
+            "AWS/ApiGateway",
+            "Count",
+            "ApiName",
+            "rlg-ingress-gateway-api",
+            "Stage",
+            "prod",
+            {
+              "stat": "Sum"
+            }
+          ],
+          [
+            ".",
+            "4XXError",
+            ".",
+            ".",
+            ".",
+            ".",
+            {
+              "stat": "Sum"
+            }
+          ],
+          [
+            ".",
+            "5XXError",
+            ".",
+            ".",
+            ".",
+            ".",
+            {
+              "stat": "Sum"
+            }
+          ],
+          [
+            ".",
+            "Latency",
+            ".",
+            ".",
+            ".",
+            ".",
+            {
+              "stat": "Average",
+              "yAxis": "right"
+            }
+          ],
+          [
+            ".",
+            "IntegrationLatency",
+            ".",
+            ".",
+            ".",
+            ".",
+            {
+              "stat": "Average",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

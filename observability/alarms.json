@@ -1,0 +1,79 @@
+{
+  "Metadata": {
+    "StackName": "rate-limited-api-gateway-stack",
+    "Region": "us-east-1",
+    "AccountId": "381491897911",
+    "SnsTopicName": "rlg-gateway-alerts",
+    "SnsTopicArn": "arn:aws:sns:us-east-1:381491897911:rlg-gateway-alerts",
+    "Tags": [
+      {
+        "Key": "Project",
+        "Value": "rate-limited-api-gateway"
+      },
+      {
+        "Key": "Owner",
+        "Value": "24110239-DinhDucKhang"
+      }
+    ]
+  },
+  "MetricAlarms": [
+    {
+      "AlarmName": "rlg-high-dlq-messages-detected",
+      "AlarmDescription": "Alert when failed messages land in High Priority DLQ",
+      "Namespace": "AWS/SQS",
+      "MetricName": "ApproximateNumberOfMessagesVisible",
+      "Dimensions": [
+        {
+          "Name": "QueueName",
+          "Value": "rlg-high-priority-dlq"
+        }
+      ],
+      "Statistic": "Maximum",
+      "Period": 60,
+      "EvaluationPeriods": 1,
+      "Threshold": 0,
+      "ComparisonOperator": "GreaterThanThreshold",
+      "TreatMissingData": "notBreaching",
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:381491897911:rlg-gateway-alerts"
+      ]
+    },
+    {
+      "AlarmName": "rlg-low-dlq-messages-detected",
+      "AlarmDescription": "Alert when failed messages land in Low Priority DLQ",
+      "Namespace": "AWS/SQS",
+      "MetricName": "ApproximateNumberOfMessagesVisible",
+      "Dimensions": [
+        {
+          "Name": "QueueName",
+          "Value": "rlg-low-priority-dlq"
+        }
+      ],
+      "Statistic": "Maximum",
+      "Period": 60,
+      "EvaluationPeriods": 1,
+      "Threshold": 0,
+      "ComparisonOperator": "GreaterThanThreshold",
+      "TreatMissingData": "notBreaching",
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:381491897911:rlg-gateway-alerts"
+      ]
+    },
+    {
+      "AlarmName": "rlg-mock-429-detected",
+      "AlarmDescription": "Alert when Mock Third-Party API returns HTTP 429",
+      "Namespace": "RateLimitedGateway",
+      "MetricName": "Mock429Count",
+      "Dimensions": [],
+      "Statistic": "Sum",
+      "Period": 60,
+      "EvaluationPeriods": 1,
+      "Threshold": 0,
+      "ComparisonOperator": "GreaterThanThreshold",
+      "TreatMissingData": "notBreaching",
+      "AlarmActions": [
+        "arn:aws:sns:us-east-1:381491897911:rlg-gateway-alerts"
+      ]
+    }
+  ]
+}
