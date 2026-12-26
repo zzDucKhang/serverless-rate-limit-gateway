@@ -13,8 +13,6 @@ async function getSqsBundle() {
   return sqsBundlePromise;
 }
 
-const HIGH_QUEUE_URL = process.env.HIGH_QUEUE_URL || "";
-const LOW_QUEUE_URL = process.env.LOW_QUEUE_URL || "";
 const DEFAULT_TTL_SEC = Number(process.env.DEFAULT_MESSAGE_TTL_SEC || 600);
 const MAX_TTL_SEC = Number(process.env.MAX_MESSAGE_TTL_SEC || 86400);
 const MAX_SQS_BYTES = 256 * 1024;
@@ -109,18 +107,21 @@ export const handler = async (event, context = {}) => {
 
   let ttlSec = DEFAULT_TTL_SEC;
   if (body.ttlSeconds !== undefined) {
-    const parsedTtl = Number(body.ttlSeconds);
-    if (!Number.isFinite(parsedTtl) || parsedTtl <= 0 || parsedTtl > MAX_TTL_SEC) {
+    if (
+      typeof body.ttlSeconds !== "number" ||
+      !Number.isFinite(body.ttlSeconds) ||
+      body.ttlSeconds < 1 ||
+      body.ttlSeconds > MAX_TTL_SEC
+    ) {
       return jsonResponse(400, {
         error: `ttlSeconds must be a number between 1 and ${MAX_TTL_SEC}`,
       });
     }
-    ttlSec = parsedTtl;
+    ttlSec = body.ttlSeconds;
   }
 
   const enqueuedAtMs = Date.now();
   const expiresAtMs = enqueuedAtMs + Math.round(ttlSec * 1000);
-
   const messageEnvelope = {
     requestId: idCheck.requestId,
     serviceId,
@@ -140,9 +141,23 @@ export const handler = async (event, context = {}) => {
   }
 
   const targetQueueUrl =
-    priorityRaw === "high" ? HIGH_QUEUE_URL : LOW_QUEUE_URL;
+    priorityRaw === "high"
+      ? process.env.HIGH_QUEUE_URL || ""
+      : process.env.LOW_QUEUE_URL || "";
 
-  if (targetQueueUrl) {
+  if (!targetQueueUrl) {
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      console.error(
+        JSON.stringify({
+          event: "MISSING_QUEUE_URL",
+          awsRequestId,
+          priority: priorityRaw,
+          requestId: messageEnvelope.requestId,
+        })
+      );
+      return jsonResponse(500, { error: "Queue configuration missing" });
+    }
+  } else {
     try {
       const { client, SendMessageCommand } = await getSqsBundle();
       await client.send(
