@@ -20,7 +20,9 @@ async function getDdbBundle() {
 export const DEFAULT_GUARD_START_MS = Number(process.env.GUARD_START_MS || 850);
 export const DEFAULT_AGED_QUOTA = Number(process.env.AGED_QUOTA || 1);
 export const DEFAULT_HIGH_IDLE_MS = Number(process.env.HIGH_IDLE_MS || 1100);
-export const DEFAULT_CB_5XX_THRESHOLD = Number(process.env.CB_5XX_THRESHOLD || 3);
+export const DEFAULT_CB_5XX_THRESHOLD = Number(
+  process.env.CB_5XX_THRESHOLD || 3
+);
 export const MIN_CB_BLOCK_MS = 250;
 export const MAX_CB_BLOCK_MS = 30000;
 
@@ -41,18 +43,13 @@ export function parseRetryAfterMs(
   if (!trimmed) {
     return clamp(defaultMs);
   }
-
-  // RFC 9110: delay-seconds (numeric)
   if (/^\d+(\.\d+)?$/.test(trimmed)) {
     return clamp(Number(trimmed) * 1000);
   }
-
-  // RFC 9110: HTTP-date
   const parsedDateMs = Date.parse(trimmed);
   if (Number.isFinite(parsedDateMs)) {
     return clamp(parsedDateMs - nowMs);
   }
-
   return clamp(defaultMs);
 }
 
@@ -86,23 +83,24 @@ export function calculateNextBucketState(
   const lastHighTs = state.lastHighTs ?? 0;
   const blockedUntilMs = state.blockedUntilMs ?? 0;
 
-  const elapsedMs = Math.max(0, effectiveNowMs - (state.lastRefillMs ?? effectiveNowMs));
+  const elapsedMs = Math.max(
+    0,
+    effectiveNowMs - (state.lastRefillMs ?? effectiveNowMs)
+  );
   const refilledTokens = (elapsedMs / 1000) * refillRatePerSec;
   const availableTokens = Math.min(
     capacity,
     (state.tokens ?? capacity) + refilledTokens
   );
 
-  // Gate 1: Circuit Breaker
-  if (nowMs < blockedUntilMs) {
+  if (effectiveNowMs < blockedUntilMs) {
     return {
       allowed: false,
       reason: "CIRCUIT_OPEN",
-      retryAfterMs: Math.max(50, blockedUntilMs - nowMs),
+      retryAfterMs: Math.max(50, blockedUntilMs - effectiveNowMs),
     };
   }
 
-  // Gate 2: Guard Band at end of second (default >= 850ms)
   if (msInSec >= guardStartMs) {
     return {
       allowed: false,
@@ -111,7 +109,6 @@ export function calculateNextBucketState(
     };
   }
 
-  // Gate 3: Fixed Window hard cap per second_epoch
   if (windowUsed >= capacity) {
     return {
       allowed: false,
@@ -120,18 +117,20 @@ export function calculateNextBucketState(
     };
   }
 
-  // Gate 4: Token Bucket continuous refill
   if (availableTokens < 1) {
     const missingTokens = 1 - availableTokens;
     return {
       allowed: false,
       reason: "NO_TOKENS",
-      retryAfterMs: Math.max(20, Math.ceil((missingTokens / refillRatePerSec) * 1000)),
+      retryAfterMs: Math.max(
+        20,
+        Math.ceil((missingTokens / refillRatePerSec) * 1000)
+      ),
     };
   }
 
-  // Gate 5: Priority Scheduling with Aging (MLFQ-inspired)
-  const isHighIdle = lastHighTs === 0 || nowMs - lastHighTs >= highIdleMs;
+  const isHighIdle =
+    lastHighTs === 0 || effectiveNowMs - lastHighTs >= highIdleMs;
   if (msgClass === "AGED_LOW") {
     const canAdmitAged = agedUsed < agedQuota || isHighIdle;
     if (!canAdmitAged) {
@@ -170,7 +169,8 @@ export function calculateNextBucketState(
     nextWindowSec: nowSec,
     nextWindowUsed: windowUsed + 1,
     nextAgedUsed: msgClass === "AGED_LOW" ? agedUsed + 1 : agedUsed,
-    nextLastHighTs: msgClass === "HIGH" ? Math.max(effectiveNowMs, lastHighTs) : lastHighTs,
+    nextLastHighTs:
+      msgClass === "HIGH" ? Math.max(effectiveNowMs, lastHighTs) : lastHighTs,
     retryAfterMs: 0,
   };
 }
@@ -183,7 +183,8 @@ export async function tryAcquireTokenFromDynamoDB({
   msg,
   agingThresholdMs = 15000,
 }) {
-  const { docClient, GetCommand, PutCommand, UpdateCommand } = await getDdbBundle();
+  const { docClient, GetCommand, PutCommand, UpdateCommand } =
+    await getDdbBundle();
   const nowMs = Date.now();
   const msgClass = classifyMessage(msg, nowMs, agingThresholdMs);
 
@@ -309,7 +310,6 @@ export async function tripCircuitBreakerInDynamoDB({
     Math.max(MIN_CB_BLOCK_MS, Math.round(blockDurationMs))
   );
   const blockedUntil = Date.now() + clampedMs;
-
   try {
     await docClient.send(
       new UpdateCommand({
@@ -323,8 +323,16 @@ export async function tripCircuitBreakerInDynamoDB({
         },
       })
     );
-  } catch {
-    // Ignore ConditionalCheckFailed when another consumer set a longer block window
+  } catch (err) {
+    if (err?.name !== "ConditionalCheckFailedException") {
+      console.warn(
+        JSON.stringify({
+          event: "TRIP_CB_DDB_FAILED",
+          serviceId,
+          error: err?.message,
+        })
+      );
+    }
   }
 }
 
@@ -341,7 +349,11 @@ export async function recordUpstreamFailureInDynamoDB({
       minMs: MIN_CB_BLOCK_MS,
       maxMs: MAX_CB_BLOCK_MS,
     });
-    await tripCircuitBreakerInDynamoDB({ tableName, serviceId, blockDurationMs });
+    await tripCircuitBreakerInDynamoDB({
+      tableName,
+      serviceId,
+      blockDurationMs,
+    });
     return { tripped: true, blockDurationMs, consecutive5xx: null };
   }
 
@@ -371,7 +383,16 @@ export async function recordUpstreamFailureInDynamoDB({
       return { tripped: true, blockDurationMs: 1000, consecutive5xx };
     }
     return { tripped: false, blockDurationMs: 0, consecutive5xx };
-  } catch {
+  } catch (err) {
+    if (err?.name !== "ConditionalCheckFailedException") {
+      console.warn(
+        JSON.stringify({
+          event: "RECORD_UPSTREAM_FAILURE_FAILED",
+          serviceId,
+          error: err?.message,
+        })
+      );
+    }
     return { tripped: false, blockDurationMs: 0, consecutive5xx: 0 };
   }
 }
@@ -394,7 +415,15 @@ export async function resetConsecutiveFailuresInDynamoDB({
         },
       })
     );
-  } catch {
-    // Expected ConditionalCheckFailed when consecutive_5xx is already 0
+  } catch (err) {
+    if (err?.name !== "ConditionalCheckFailedException") {
+      console.warn(
+        JSON.stringify({
+          event: "RESET_CONSECUTIVE_5XX_FAILED",
+          serviceId,
+          error: err?.message,
+        })
+      );
+    }
   }
 }
