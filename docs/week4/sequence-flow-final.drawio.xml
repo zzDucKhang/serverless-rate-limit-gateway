@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="5.0">
+  <diagram id="AcYrse7kqA7QLE65jByR" name="final">
+    <mxGraphModel dx="2983" dy="1369" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F4F7FA;fillOpacity=65;strokeColor=#B8C7D9;strokeWidth=1;pointerEvents=0;" value="" vertex="1">
+          <mxGeometry height="574" width="2800" x="320" y="426" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B8C7D9;fillOpacity=35;strokeColor=#B8C7D9;strokeWidth=0.8;fontSize=10.5;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;spacingLeft=8;" value="PHASE 1  ·  INGRESS &amp; PRIORITY ROUTING  (Steps 1 – 4b)" vertex="1">
+          <mxGeometry height="22" width="389" x="330" y="432" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFDF4;fillOpacity=65;strokeColor=#E6D39A;strokeWidth=1;pointerEvents=0;" value="" vertex="1">
+          <mxGeometry height="698" width="2800" x="320" y="1012" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E6D39A;fillOpacity=35;strokeColor=#E6D39A;strokeWidth=0.8;fontSize=10.5;fontStyle=1;fontColor=#8A6500;align=left;verticalAlign=middle;spacingLeft=8;" value="PHASE 2  ·  SQS ESM POLL, SSM CACHE &amp; TOKEN ACQUISITION  (Steps 5a – 7b)" vertex="1">
+          <mxGeometry height="22" width="511" x="330" y="1018" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F5FCF8;fillOpacity=65;strokeColor=#A7D7BA;strokeWidth=1;pointerEvents=0;" value="" vertex="1">
+          <mxGeometry height="1680" width="2800" x="320" y="1722" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#A7D7BA;fillOpacity=35;strokeColor=#A7D7BA;strokeWidth=0.8;fontSize=10.5;fontStyle=1;fontColor=#1B6B38;align=left;verticalAlign=middle;spacingLeft=8;" value="PHASE 3  ·  ASYNC PIPELINED CALL, RESPONSE HANDLING &amp; EARLY EXIT  (Steps 7a – 11d, 7c)" vertex="1">
+          <mxGeometry height="22" width="606" x="330" y="1728" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#232F3E;strokeColor=#232F3E;fontColor=#FFFFFF;fontSize=13.5;fontStyle=1;align=center;verticalAlign=middle;spacingTop=4;spacingBottom=4;" value="SEQUENCE DIAGRAM (FINAL)  —  RATE-LIMITED EXTERNAL API GATEWAY (PRIORITY QUEUES + DUAL-GUARD TOKEN BUCKET &amp; AGING)&#xa;AWS Account: 381491897911  |  Region: us-east-1  |  Runtime: nodejs22.x (256 MB)  |  Lambda RC: 10/10 (4+2+2+2)  |  Hard Limit: 5 req/s  |  Master Reference (export PDF/PNG, A3 Landscape)" vertex="1">
+          <mxGeometry height="74" width="2800" x="320" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#AAB7B8;strokeWidth=1;fontColor=#232F3E;fontSize=10;fontStyle=0;align=center;verticalAlign=middle;" value="UML &amp; Color Guide:   Solid Filled = Sync call   |   Dashed Open = Return / Async / Redrive   |   Solid Open = Async fire (no await)   |   Red = HIGH / Error   ·   Blue = LOW / Queue   ·   Purple = DynamoDB   ·   Crimson = SSM / Auth   ·   Green = 200 OK / Pipeline   ·   Pink = CloudWatch / Alarm&#xa;Symmetric Consumers: Steps 5c–12 drawn on rlg-consumer-high (or rlg-consumer-low in 7c) apply identically to BOTH rlg-consumer-high &amp; rlg-consumer-low (shared src/consumer/index.mjs)." vertex="1">
+          <mxGeometry height="40" width="2800" x="320" y="302" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-9" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F2F3F3;strokeColor=#232F3E;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Internal Microservices&#xa;(Caller)" vertex="1">
+          <mxGeometry height="3134" width="150" x="340" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-10" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FCE8F1;strokeColor=#E7157B;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="API Gateway (REST)&#xa;rlg-ingress-gateway-api" vertex="1">
+          <mxGeometry height="3134" width="175" x="525" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-11" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FEF0E3;strokeColor=#ED7100;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="AWS Lambda&#xa;rlg-producer (RC=4)" vertex="1">
+          <mxGeometry height="3134" width="155" x="735" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-12" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="SQS (SSE-SQS)&#xa;rlg-high-priority-queue" vertex="1">
+          <mxGeometry height="3134" width="165" x="925" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-13" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="SQS (SSE-SQS)&#xa;rlg-low-priority-queue" vertex="1">
+          <mxGeometry height="3134" width="165" x="1125" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-14" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F9EBEA;strokeColor=#B0084D;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="SQS DLQ (14d)&#xa;high / low-dlq" vertex="1">
+          <mxGeometry height="3134" width="145" x="1325" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-15" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FADBD8;strokeColor=#D13212;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Lambda Consumer&#xa;rlg-consumer-high (RC=2)" vertex="1">
+          <mxGeometry height="3134" width="175" x="1505" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-16" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#0073BB;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Lambda Consumer&#xa;rlg-consumer-low (RC=2)" vertex="1">
+          <mxGeometry height="3134" width="175" x="1715" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-17" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F5EEF8;strokeColor=#3B48CC;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Amazon DynamoDB&#xa;Bucket &amp; Idempotency" vertex="1">
+          <mxGeometry height="3134" width="170" x="1925" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-18" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FDEDEC;strokeColor=#DD344C;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="SSM Parameter Store&#xa;SecureString (TTL 5m)" vertex="1">
+          <mxGeometry height="3134" width="165" x="2130" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-19" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#EBF5FB;strokeColor=#527FFF;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Mock HTTP API (v2)&#xa;rlg-mock-third-party-api" vertex="1">
+          <mxGeometry height="3134" width="175" x="2330" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-20" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#E8F8F5;strokeColor=#1D8102;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Lambda Mock API&#xa;rlg-mock-api (RC=2)" vertex="1">
+          <mxGeometry height="3134" width="160" x="2540" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-21" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#F5EEF8;strokeColor=#3B48CC;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="DynamoDB Window&#xa;mock-api-rate-window" vertex="1">
+          <mxGeometry height="3134" width="165" x="2735" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-22" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;size=54;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};fillColor=#FCE8F1;strokeColor=#E7157B;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;" value="Amazon CloudWatch&#xa;Logs / EMF / Alarms" vertex="1">
+          <mxGeometry height="3134" width="165" x="2935" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-23" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#232F3E;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Internal Microservices&#xa;(Caller)" vertex="1">
+          <mxGeometry height="54" width="150" x="340" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-24" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FCE8F1;strokeColor=#E7157B;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="API Gateway (REST)&#xa;rlg-ingress-gateway-api" vertex="1">
+          <mxGeometry height="54" width="175" x="525" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-25" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF0E3;strokeColor=#ED7100;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="AWS Lambda&#xa;rlg-producer (RC=4)" vertex="1">
+          <mxGeometry height="54" width="155" x="735" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-26" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FADBD8;strokeColor=#D13212;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="SQS (SSE-SQS)&#xa;rlg-high-priority-queue" vertex="1">
+          <mxGeometry height="54" width="165" x="925" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-27" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EBF5FB;strokeColor=#0073BB;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="SQS (SSE-SQS)&#xa;rlg-low-priority-queue" vertex="1">
+          <mxGeometry height="54" width="165" x="1125" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-28" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F9EBEA;strokeColor=#B0084D;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="SQS DLQ (14d)&#xa;high / low-dlq" vertex="1">
+          <mxGeometry height="54" width="145" x="1325" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-29" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FADBD8;strokeColor=#D13212;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Lambda Consumer&#xa;rlg-consumer-high (RC=2)" vertex="1">
+          <mxGeometry height="54" width="175" x="1505" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-30" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EBF5FB;strokeColor=#0073BB;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Lambda Consumer&#xa;rlg-consumer-low (RC=2)" vertex="1">
+          <mxGeometry height="54" width="175" x="1715" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-31" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5EEF8;strokeColor=#3B48CC;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Amazon DynamoDB&#xa;Bucket &amp; Idempotency" vertex="1">
+          <mxGeometry height="54" width="170" x="1925" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-32" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FDEDEC;strokeColor=#DD344C;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="SSM Parameter Store&#xa;SecureString (TTL 5m)" vertex="1">
+          <mxGeometry height="54" width="165" x="2130" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-33" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EBF5FB;strokeColor=#527FFF;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Mock HTTP API (v2)&#xa;rlg-mock-third-party-api" vertex="1">
+          <mxGeometry height="54" width="175" x="2330" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-34" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1D8102;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Lambda Mock API&#xa;rlg-mock-api (RC=2)" vertex="1">
+          <mxGeometry height="54" width="160" x="2540" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-35" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5EEF8;strokeColor=#3B48CC;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="DynamoDB Window&#xa;mock-api-rate-window" vertex="1">
+          <mxGeometry height="54" width="165" x="2735" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-36" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FCE8F1;strokeColor=#E7157B;strokeWidth=1.5;fontStyle=1;fontSize=10.5;fontColor=#232F3E;align=center;verticalAlign=middle;" value="Amazon CloudWatch&#xa;Logs / EMF / Alarms" vertex="1">
+          <mxGeometry height="54" width="165" x="2935" y="3494" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-37" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=285;height=22;fillColor=none;strokeColor=#6C7A89;strokeWidth=1.5;fontSize=10.5;fontStyle=1;fontColor=#6C7A89;" value="alt [Phân luồng theo Header X-Priority]" vertex="1">
+          <mxGeometry height="178" width="480" x="775" y="704" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-38" parent="1" style="line;strokeWidth=1.2;dashed=1;dashPattern=6 4;html=1;strokeColor=#6C7A89;" value="" vertex="1">
+          <mxGeometry height="8" width="480" x="775" y="794" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-39" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontSize=10;fontStyle=1;fontColor=#D13212;" value="[X-Priority: high]" vertex="1">
+          <mxGeometry height="18" width="126" x="786" y="730" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-40" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontSize=10;fontStyle=1;fontColor=#0073BB;" value="[X-Priority: low]" vertex="1">
+          <mxGeometry height="18" width="126" x="786" y="802" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-41" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=740;height=24;fillColor=none;strokeColor=#D66A00;strokeWidth=1.5;fontSize=10.5;fontStyle=1;fontColor=#D66A00;" value="loop [for each msg in Batch (max 5) — Shared High &amp; Low | Paced Pipelining (async HTTP, await after loop)]" vertex="1">
+          <mxGeometry height="2166" width="2090" x="965" y="1214" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-42" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=530;height=22;fillColor=#F8F6FC;strokeColor=#3B48CC;strokeWidth=1.5;fontSize=10;fontStyle=1;fontColor=#3B48CC;" value="loop [while !granted &amp;&amp; remainingTime &gt; 8s — break if granted | NO re-claim 6a]" vertex="1">
+          <mxGeometry height="274" width="540" x="1530" y="1422" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-43" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=625;height=24;fillColor=none;strokeColor=#3B48CC;strokeWidth=1.5;fontSize=10.5;fontStyle=1;fontColor=#3B48CC;" value="alt [Kết quả xin Token &amp; Quỹ thời gian: Đủ điều kiện vs Hết thời gian an toàn / Lỗi vòng lặp]" vertex="1">
+          <mxGeometry height="1598" width="2055" x="985" y="1760" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-44" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#1D8102;fillColor=#FFFFFF;rounded=1;strokeWidth=0.7;fontSize=9.5;fontStyle=1;fontColor=#1D8102;spacingLeft=5;" value="[granted == true (CB Closed, Window &lt; 5)]" vertex="1">
+          <mxGeometry height="20" width="270" x="997" y="1788" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-45" parent="1" style="line;strokeWidth=1.2;dashed=1;dashPattern=6 4;html=1;strokeColor=#3B48CC;" value="" vertex="1">
+          <mxGeometry height="8" width="2055" x="985" y="3210" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-46" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#3B48CC;fillColor=#FFFFFF;rounded=1;strokeWidth=0.8;fontSize=10;fontStyle=1;fontColor=#3B48CC;spacingLeft=6;spacingRight=6;" value="[else: remainingTime &lt;= 8s (also checked before 6a)  OR  DISPATCH_LOOP_ERROR (DynamoDB err)]" vertex="1">
+          <mxGeometry height="20" width="615" x="997" y="3217" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-47" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=840;height=24;fillColor=none;strokeColor=#1D8102;strokeWidth=1.5;fontSize=10.5;fontStyle=1;fontColor=#1D8102;" value="alt [Phản hồi Mock API (4 nhánh): 2xx Thành công | 429/408/5xx/Timeout Tạm thời | 401/403 Key Rotation | 4xx Lỗi dữ liệu]" vertex="1">
+          <mxGeometry height="1084" width="2025" x="1000" y="2106" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-48" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#1D8102;fillColor=#FFFFFF;rounded=1;strokeWidth=0.7;fontSize=9.5;fontStyle=1;fontColor=#1D8102;spacingLeft=5;" value="[2xx — Success]" vertex="1">
+          <mxGeometry height="20" width="175" x="1012" y="2134" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-49" parent="1" style="line;strokeWidth=1.2;dashed=1;dashPattern=6 4;html=1;strokeColor=#D13212;" value="" vertex="1">
+          <mxGeometry height="8" width="2025" x="1000" y="2352" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-50" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#D13212;fillColor=#FFFFFF;rounded=1;strokeWidth=0.8;fontSize=10;fontStyle=1;fontColor=#D13212;spacingLeft=6;spacingRight=6;" value="[429 / 408 / 5xx / Timeout — Transient error]" vertex="1">
+          <mxGeometry height="20" width="296" x="1012" y="2359" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-51" parent="1" style="line;strokeWidth=1.2;dashed=1;dashPattern=6 4;html=1;strokeColor=#DD344C;" value="" vertex="1">
+          <mxGeometry height="8" width="2025" x="1000" y="2714" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-52" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#DD344C;fillColor=#FFFFFF;rounded=1;strokeWidth=0.8;fontSize=10;fontStyle=1;fontColor=#DD344C;spacingLeft=6;spacingRight=6;" value="[401 / 403 — SSM Key Rotation / Auth error]" vertex="1">
+          <mxGeometry height="20" width="286" x="1012" y="2721" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-53" parent="1" style="line;strokeWidth=1.2;dashed=1;dashPattern=6 4;html=1;strokeColor=#5F6B7A;" value="" vertex="1">
+          <mxGeometry height="8" width="2025" x="1000" y="2958" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-54" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#5F6B7A;fillColor=#FFFFFF;rounded=1;strokeWidth=0.8;fontSize=10;fontStyle=1;fontColor=#5F6B7A;spacingLeft=6;spacingRight=6;" value="[4xx non-429/408, non-auth — Permanent client/data error]" vertex="1">
+          <mxGeometry height="20" width="380" x="1012" y="2965" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-55" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.8;strokeColor=#232F3E;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="415" y="490" as="sourcePoint" />
+            <mxPoint x="612.5" y="490" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-56" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#232F3E;spacingLeft=4;spacingRight=4;" value="1. POST /v1/dispatch (HTTPS)&#xa;X-Priority, X-Target-Service, x-api-key, Idempotency-Key" vertex="1">
+          <mxGeometry height="38" width="367" x="365.25" y="448" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-57" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.4;strokeColor=#B0084D;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="612.5" y="552" as="sourcePoint" />
+            <mxPoint x="415" y="552" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-58" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#B0084D;spacingLeft=4;spacingRight=4;" value="1b. [Bad x-api-key -&gt; 403 | Bad schema -&gt; 400]&#xa;Stage 40 (B=80) / Plan 20 rps (B=40) -&gt; 429 (API GW)" vertex="1">
+          <mxGeometry height="38" width="368" x="350" y="510" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-59" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.8;strokeColor=#232F3E;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="612.5" y="614" as="sourcePoint" />
+            <mxPoint x="812.5" y="614" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-60" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#232F3E;spacingLeft=4;spacingRight=4;" value="2. Sync Invoke (no Lambda retry)&#xa;Producer: priority, JSON/ID, svc, TTL &amp; 256KB" vertex="1">
+          <mxGeometry height="38" width="290" x="567.5" y="572" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-61" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.4;strokeColor=#5F6B7A;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="812.5" y="676" as="sourcePoint" />
+            <mxPoint x="415" y="676" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-62" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#5F6B7A;spacingLeft=4;spacingRight=4;" value="2b. [Invalid payload / service / &gt;256KB]&#xa;Return 400 Bad Request (via API Gateway)" vertex="1">
+          <mxGeometry height="38" width="255" x="486.25" y="634" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-63" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.8;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="812.5" y="776" as="sourcePoint" />
+            <mxPoint x="1007.5" y="776" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-64" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="3a. SendMessage (Priority=HIGH)" vertex="1">
+          <mxGeometry height="20" width="212" x="876" y="752" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-65" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.8;strokeColor=#0073BB;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="812.5" y="864" as="sourcePoint" />
+            <mxPoint x="1207.5" y="864" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-66" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#0073BB;spacingLeft=4;spacingRight=4;" value="3b. SendMessage (Priority=LOW)" vertex="1">
+          <mxGeometry height="20" width="206" x="967" y="840" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-67" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#232F3E;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="812.5" y="928" as="sourcePoint" />
+            <mxPoint x="612.5" y="928" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-68" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#232F3E;spacingLeft=4;spacingRight=4;" value="4a. Return 202 (requestId) / 503 (SQS err)" vertex="1">
+          <mxGeometry height="20" width="280" x="572.5" y="904" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-69" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#232F3E;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="612.5" y="978" as="sourcePoint" />
+            <mxPoint x="415" y="978" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-70" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#232F3E;spacingLeft=4;spacingRight=4;" value="4b. 202 Accepted (Async Ack) / 503 / 502 (crash/timeout)" vertex="1">
+          <mxGeometry height="20" width="367" x="355.25" y="954" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-71" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=2.0;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1007.5" y="1076" as="sourcePoint" />
+            <mxPoint x="1592.5" y="1076" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-72" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="5a. SQS ESM Pull (Batch=5, MaxConc=2, ReportBatchItemFailures)" vertex="1">
+          <mxGeometry height="20" width="404" x="1098" y="1052" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-73" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=2.0;strokeColor=#0073BB;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1207.5" y="1128" as="sourcePoint" />
+            <mxPoint x="1802.5" y="1128" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-74" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#0073BB;spacingLeft=4;spacingRight=4;" value="5b. SQS ESM Pull (Batch=5, MaxConc=2, ReportBatchItemFailures)" vertex="1">
+          <mxGeometry height="20" width="404" x="1303" y="1104" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-75" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#DD344C;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="1184" as="sourcePoint" />
+            <mxPoint x="2212.5" y="1184" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-76" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#DD344C;spacingLeft=4;spacingRight=4;" value="5c. [After sort/parse, before loop] Preload keyRef via GetParameter(WithDecryption=true) — TTL 5m + dedup + cacheEpoch&#xa;(SSM_PRELOAD_FAILED -&gt; ChangeVisibilityBatch(5s, clamp [1..43200s]) &amp; return all valid records in batchItemFailures)" vertex="1">
+          <mxGeometry height="38" width="760" x="1522.5" y="1142" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-77" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#ED7100;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1630.5" y="1254" />
+              <mxPoint x="1630.5" y="1296" />
+            </Array>
+            <mxPoint x="1592.5" y="1254" as="sourcePoint" />
+            <mxPoint x="1592.5" y="1296" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-78" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#ED7100;strokeWidth=0.7;fillColor=#FFFFFF;rounded=1;fontSize=10;fontStyle=1;fontColor=#A84E00;spacingLeft=6;spacingRight=6;" value="6.0. Batch pre-sorted by enqueuedAtMs ASC &amp; JSON-parsed before 5c (malformed/invalid -&gt; log &amp; skip)&#xa;Per msg: unknown svc -&gt; FailCount=1  |  expired (nowMs &gt; expiresAtMs) -&gt; ExpiredCount=1" vertex="1">
+          <mxGeometry height="40" width="645" x="1640.5" y="1255" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-79" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="1352" as="sourcePoint" />
+            <mxPoint x="2010" y="1352" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-80" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="6a. Claim requestId (IN_FLIGHT, TTL ~24h; reclaim if ttl_epoch &lt;= nowSec)&#xa;Invariant: staleLock (60s) &gt; Lambda Timeout (30s)" vertex="1">
+          <mxGeometry height="38" width="465" x="1568.75" y="1310" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-81" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.3;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2010" y="1398" as="sourcePoint" />
+            <mxPoint x="1592.5" y="1398" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-82" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="6a'. [ConditionalCheckFailed] -&gt; skip DUPLICATE_SKIPPED (omit from batchItemFailures)" vertex="1">
+          <mxGeometry height="20" width="520" x="1541.25" y="1374" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-83" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="1496" as="sourcePoint" />
+            <mxPoint x="2010" y="1496" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-84" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="6b. [HIGH] ConsistentRead &amp; Update (version+1)&#xa;CB closed, ms&lt;850, w&lt;5, tokens&gt;=1 -&gt; set last_high_ts" vertex="1">
+          <mxGeometry height="38" width="332" x="1635.25" y="1454" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-85" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#0073BB;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1802.5" y="1556" as="sourcePoint" />
+            <mxPoint x="2010" y="1556" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-86" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#0073BB;spacingLeft=4;spacingRight=4;" value="6c. [LOW] AGED(&gt;=15s): agedUsed&lt;1 or idle&gt;=1100ms&#xa;NORMAL: idle&gt;=1100ms &amp; tokens&gt;=2 (CB,ms&lt;850,w&lt;5,ver)" vertex="1">
+          <mxGeometry height="38" width="326" x="1645.25" y="1514" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-87" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F5EEF8;strokeColor=#3B48CC;strokeWidth=0.9;fontSize=9.2;fontStyle=0;fontColor=#232F3E;align=center;verticalAlign=middle;" value="First write: attribute_not_exists(service_id) -&gt; PutItem(version=1)&#xa;Note: ConsistentRead = 2x RCU; clock skew possible -&gt; mock-api-rate-window is final guard" vertex="1">
+          <mxGeometry height="36" width="476" x="1564" y="1578" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-88" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2010" y="1674" as="sourcePoint" />
+            <mxPoint x="1802.5" y="1674" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-89" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.2;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="7b. [High/Low Denied / Yield / CB Open / LOCK_CONTENTION]&#xa;Sleep(backoff or retryAfterMs; jitter 20–59ms if LOCK_CONTENTION)" vertex="1">
+          <mxGeometry height="38" width="390" x="1616.25" y="1632" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-90" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.8;strokeColor=#1D8102;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2010" y="1846" as="sourcePoint" />
+            <mxPoint x="1592.5" y="1846" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-91" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#1D8102;spacingLeft=4;spacingRight=4;" value="7a. Token granted (Window &lt;= 5 req/s, ver+1) -&gt; break while" vertex="1">
+          <mxGeometry height="20" width="385" x="1608.75" y="1822" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-92" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;curved=0;rounded=0;strokeWidth=2.0;strokeColor=#1D8102;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="1896" as="sourcePoint" />
+            <mxPoint x="2417.5" y="1896" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-93" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#1D8102;spacingLeft=4;spacingRight=4;" value="8. async HTTP POST (X-Request-Id, usedKey=keyRef.value) -&gt; push inFlightPromises (no await)" vertex="1">
+          <mxGeometry height="20" width="580" x="1715.0" y="1872" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-94" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#527FFF;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2417.5" y="1956" as="sourcePoint" />
+            <mxPoint x="2620" y="1956" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-95" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#527FFF;spacingLeft=4;spacingRight=4;" value="8a. AWS_PROXY v2.0 (if 401/400:&#xa;return immediately, skip 8b &amp; 8c)" vertex="1">
+          <mxGeometry height="38" width="214" x="2411.75" y="1914" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-96" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="2016" as="sourcePoint" />
+            <mxPoint x="2817.5" y="2016" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-97" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="8b. Atomic ADD req_count&#xa;(app checks &gt; 5 -&gt; 429)" vertex="1">
+          <mxGeometry height="38" width="161" x="2638.25" y="1974" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-98" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#E7157B;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="2078" as="sourcePoint" />
+            <mxPoint x="3017.5" y="2078" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-99" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#E7157B;spacingLeft=4;spacingRight=4;" value="8c. Mock API EMF (ALL valid reqs passing 8a)&#xa;MockObservedRps &amp; Mock429Count [no dim] -&gt; Alarm" vertex="1">
+          <mxGeometry height="38" width="302" x="2667.75" y="2036" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-100" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#1D8102;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="2186" as="sourcePoint" />
+            <mxPoint x="1592.5" y="2186" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-101" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#1D8102;spacingLeft=4;spacingRight=4;" value="9a. HTTP 200 OK (via HTTP API)" vertex="1">
+          <mxGeometry height="20" width="206" x="2003.25" y="2162" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-102" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2236" as="sourcePoint" />
+            <mxPoint x="2010" y="2236" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-103" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="10a. [Idem] gateway-idempotency=COMPLETED &amp; [Bucket] consecutive_5xx=0" vertex="1">
+          <mxGeometry height="20" width="465" x="1568.75" y="2212" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-104" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#232F3E;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2284" as="sourcePoint" />
+            <mxPoint x="1007.5" y="2284" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-105" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#232F3E;spacingLeft=4;spacingRight=4;" value="10a'. Omit from batchItemFailures (SQS xóa tin)" vertex="1">
+          <mxGeometry height="20" width="311" x="1144.5" y="2260" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-106" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#E7157B;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2332" as="sourcePoint" />
+            <mxPoint x="3017.5" y="2332" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-107" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#E7157B;spacingLeft=4;spacingRight=4;" value="11a. Consumer EMF (Success=1, EndToEndLatency, Priority Class)" vertex="1">
+          <mxGeometry height="20" width="404" x="2103" y="2308" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-108" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="2416" as="sourcePoint" />
+            <mxPoint x="1592.5" y="2416" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-109" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="9b. HTTP 429 / 408 / 5xx / Timeout 4s (via HTTP API; timeout may skip 8c)" vertex="1">
+          <mxGeometry height="20" width="470" x="1871.25" y="2392" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-110" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2478" as="sourcePoint" />
+            <mxPoint x="2010" y="2478" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-111" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="10b. [Idem] Delete IN_FLIGHT lock (cond: #st=IN_FLIGHT) &amp; [Bucket] trip CB&#xa;429: Retry-After clamped 0.25–30s | 408/5xx/timeout: consecutive_5xx &gt;= 3" vertex="1">
+          <mxGeometry height="38" width="492" x="1555.25" y="2436" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-112" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2540" as="sourcePoint" />
+            <mxPoint x="1007.5" y="2540" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-113" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#D13212;spacingLeft=4;spacingRight=4;" value="10b'. ChangeVisibility (High: 5–27s | Low: 5–32s, clamp [1..43200s]; err -&gt; Vis 180s)&#xa;&amp; add to batchItemFailures" vertex="1">
+          <mxGeometry height="38" width="520" x="1040" y="2498" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-114" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endSize=7;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#D13212;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1045.5" y="2568" />
+              <mxPoint x="1045.5" y="2600" />
+            </Array>
+            <mxPoint x="1007.5" y="2568" as="sourcePoint" />
+            <mxPoint x="1007.5" y="2600" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-115" parent="1" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=nowrap;strokeColor=#D13212;strokeWidth=0.7;fillColor=#FFFFFF;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#D13212;spacingLeft=6;spacingRight=6;" value="11b. Backoff expires -&gt; message visible for retry (High: max=5, Low: max=10)" vertex="1">
+          <mxGeometry height="24" width="462" x="1055.5" y="2572" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-116" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#B0084D;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1007.5" y="2644" as="sourcePoint" />
+            <mxPoint x="1397.5" y="2644" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-117" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#B0084D;spacingLeft=4;spacingRight=4;" value="12b. ReceiveCount &gt; maxReceiveCount -&gt; Redrive to DLQ" vertex="1">
+          <mxGeometry height="20" width="348" x="1028.5" y="2620" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-118" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#E7157B;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2694" as="sourcePoint" />
+            <mxPoint x="3017.5" y="2694" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-119" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#E7157B;spacingLeft=4;spacingRight=4;" value="13b. Consumer EMF (Fail=1, EndToEndLatency, Mock429Count[Class] if 429)" vertex="1">
+          <mxGeometry height="20" width="460" x="2075" y="2670" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-120" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#DD344C;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="2778" as="sourcePoint" />
+            <mxPoint x="1592.5" y="2778" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-121" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#DD344C;spacingLeft=4;spacingRight=4;" value="9c. HTTP 401 / 403 (via HTTP API — possible SSM key rotation)" vertex="1">
+          <mxGeometry height="20" width="398" x="1907.25" y="2754" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-122" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#DD344C;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2836" as="sourcePoint" />
+            <mxPoint x="2212.5" y="2836" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-123" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#DD344C;spacingLeft=4;spacingRight=4;" value="10c. If keyRef.value==usedKey: forceRefresh SSM -&gt; update keyRef (else reuse keyRef; SSM err -&gt; retry + EMF Fail=1, no CB)&#xa;If remaining &gt; 4.5s retry 1x (&lt;=4.5s -&gt; release lock, Vis 5s, EMF Fail=1 &amp; retry; 2xx/429/408/4xx -&gt; matching branch)" vertex="1">
+          <mxGeometry height="34" width="740" x="1532.5" y="2798" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-124" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2888" as="sourcePoint" />
+            <mxPoint x="2010" y="2888" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-125" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="11c. [Retry STILL 401/403] Delete IN_FLIGHT lock (cond: #st=IN_FLIGHT; do NOT mark DROPPED_4xx)" vertex="1">
+          <mxGeometry height="20" width="570" x="1516.25" y="2864" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-126" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.5;strokeColor=#DD344C;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="2936" as="sourcePoint" />
+            <mxPoint x="1007.5" y="2936" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-127" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#DD344C;spacingLeft=4;spacingRight=4;" value="11c'. ChangeVisibility(5–27s/5–32s, clamp [1..43200s]), EMF Fail=1 &amp; batchItemFailures -&gt; retry / DLQ" vertex="1">
+          <mxGeometry height="20" width="570" x="1015" y="2912" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-128" edge="1" parent="1" style="html=1;endArrow=open;endSize=8;dashed=1;dashPattern=5 4;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#5F6B7A;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="2620" y="3022" as="sourcePoint" />
+            <mxPoint x="1592.5" y="3022" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-129" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#5F6B7A;spacingLeft=4;spacingRight=4;" value="9d. HTTP 4xx (non-429/408, non-401/403 — permanent data error, via HTTP API)" vertex="1">
+          <mxGeometry height="20" width="500" x="1856.25" y="2998" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-130" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="3072" as="sourcePoint" />
+            <mxPoint x="2010" y="3072" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-131" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="10d. Update gateway-idempotency = DROPPED_4xx" vertex="1">
+          <mxGeometry height="20" width="299" x="1651.75" y="3048" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-132" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#5F6B7A;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="3120" as="sourcePoint" />
+            <mxPoint x="1007.5" y="3120" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-133" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#5F6B7A;spacingLeft=4;spacingRight=4;" value="10d'. Omit from batchItemFailures (no retry; SQS xóa tin)" vertex="1">
+          <mxGeometry height="20" width="373" x="1113.5" y="3096" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-134" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.6;strokeColor=#E7157B;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1592.5" y="3168" as="sourcePoint" />
+            <mxPoint x="3017.5" y="3168" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-135" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#E7157B;spacingLeft=4;spacingRight=4;" value="11d. Consumer EMF (Fail=1, EndToEndLatency, Priority Class)" vertex="1">
+          <mxGeometry height="20" width="385" x="2112.5" y="3144" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-136" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#3B48CC;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1802.5" y="3276" as="sourcePoint" />
+            <mxPoint x="2010" y="3276" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-137" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=10;fontStyle=1;fontColor=#3B48CC;spacingLeft=4;spacingRight=4;" value="7c. Delete IN_FLIGHT lock (cond: #st=IN_FLIGHT) for msg[i] only (if claimed)" vertex="1">
+          <mxGeometry height="20" width="470" x="1671.25" y="3252" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-138" edge="1" parent="1" style="html=1;endArrow=block;endSize=7;curved=0;rounded=0;strokeWidth=1.7;strokeColor=#0073BB;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1802.5" y="3336" as="sourcePoint" />
+            <mxPoint x="1207.5" y="3336" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-139" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=#FFFFFF;fillOpacity=92;rounded=1;fontSize=9.5;fontStyle=1;fontColor=#0073BB;spacingLeft=4;spacingRight=4;" value="7c'. ChangeVisibilityBatch(5s, clamp [1..43200s], check Failed[]) &amp; push unfiredRecords&#xa;(Note: increments ApproximateReceiveCount toward maxReceiveCount)" vertex="1">
+          <mxGeometry height="38" width="520" x="1245" y="3294" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-140" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1D8102;strokeWidth=1.8;fontSize=10.5;fontStyle=1;fontColor=#145A32;align=center;verticalAlign=middle;" value="12.  [After loop ends / on early break]   await Promise.allSettled(inFlightPromises)   →   return { batchItemFailures }&#xa;(Wait for ALL already-fired HTTP calls before Lambda exits; merge rejected / retry=true IDs into batchItemFailures)" vertex="1">
+          <mxGeometry height="46" width="1080" x="1060" y="3426" as="geometry" />
+        </mxCell>
+        <mxCell id="8W-3LPY75h2uSt4SdBx3-141" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FCE8F1;strokeColor=#E7157B;strokeWidth=1.6;fontSize=10.5;fontStyle=1;fontColor=#B0084D;align=center;verticalAlign=middle;" value="13.  Async Monitoring (outside loop):   CloudWatch Alarms → SNS rlg-gateway-alerts → Email Confirmed&#xa;DLQ Alarms (High &amp; Low, Statistic: Maximum, &gt; 0)   |   Mock429Count Alarm [no dim, Sum &gt; 0]" vertex="1">
+          <mxGeometry height="46" width="865" x="2190" y="3426" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
