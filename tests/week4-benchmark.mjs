@@ -316,6 +316,7 @@ async function pollCloudWatchMetrics({ benchStartMs, expectedSuccess }) {
   let cwRpsPoints = [];
   let cw429Points = [];
   let cwSuccessSum = 0;
+  let cwFailSum = 0;
   let cwMaxObservedRps = 0;
   let cwMock429Sum = 0;
 
@@ -345,6 +346,12 @@ async function pollCloudWatchMetrics({ benchStartMs, expectedSuccess }) {
       endIso: cwEndIso,
       stat: "Sum",
     });
+    const cwFailPoints = getMetricStats({
+      metricName: "FailCount",
+      startIso: cwStartIso,
+      endIso: cwEndIso,
+      stat: "Sum",
+    });
 
     cwMaxObservedRps = cwRpsPoints.reduce(
       (mx, p) => Math.max(mx, p.Maximum || 0),
@@ -352,9 +359,10 @@ async function pollCloudWatchMetrics({ benchStartMs, expectedSuccess }) {
     );
     cwMock429Sum = cw429Points.reduce((acc, p) => acc + (p.Sum || 0), 0);
     cwSuccessSum = cwSuccessPoints.reduce((acc, p) => acc + (p.Sum || 0), 0);
+    cwFailSum = cwFailPoints.reduce((acc, p) => acc + (p.Sum || 0), 0);
 
     console.log(
-      `     [EMF poll ${attempt}/${maxAttempts}] rpsPoints=${cwRpsPoints.length}, maxRps=${cwMaxObservedRps}, 429Sum=${cwMock429Sum}, successSum=${cwSuccessSum}/${expectedSuccess}`
+      `     [EMF poll ${attempt}/${maxAttempts}] rpsPoints=${cwRpsPoints.length}, maxRps=${cwMaxObservedRps}, 429Sum=${cwMock429Sum}, failSum=${cwFailSum}, successSum=${cwSuccessSum}/${expectedSuccess}`
     );
 
     if (
@@ -374,6 +382,7 @@ async function pollCloudWatchMetrics({ benchStartMs, expectedSuccess }) {
     cwMaxObservedRps,
     cwMock429Sum,
     cwSuccessSum,
+    cwFailSum,
   };
 }
 
@@ -660,6 +669,7 @@ async function main() {
     cwMaxObservedRps,
     cwMock429Sum,
     cwSuccessSum,
+    cwFailSum,
   } = await pollCloudWatchMetrics({
     benchStartMs,
     expectedSuccess: completedCount,
@@ -700,6 +710,7 @@ async function main() {
       cwMaxObservedRps,
       cwMock429Sum,
       cwSuccessSum,
+      cwFailSum,
     },
     latencyByClass: {
       HIGH: summarizeLatencies(latencies.HIGH),
@@ -717,7 +728,7 @@ async function main() {
     `  -> Thong luong bao hoa (Phase B): ${saturatedThroughputRps} req/s (${phaseBCompleted} req / ${phaseBDurationSec}s, tran cung 5 req/s)`
   );
   console.log(
-    `  -> Tuong thich Quota: Token version delta=${tokenVersionDelta} | Circuit Breaker tripped=${circuitTrippedDuringRun} | CW MaxObservedRps=${cwMaxObservedRps} (${cwRpsPoints.length} pts) | CW Mock429Count=${cwMock429Sum}`
+    `  -> Tuong thich Quota: Token version delta=${tokenVersionDelta} | Circuit Breaker tripped=${circuitTrippedDuringRun} | CW MaxObservedRps=${cwMaxObservedRps} (${cwRpsPoints.length} pts) | CW Mock429Count=${cwMock429Sum} | CW FailCount=${cwFailSum}`
   );
   console.log(
     `  -> False DLQ check: High DLQ +${newHighDlq} | Low DLQ +${newLowDlq}`
@@ -740,7 +751,11 @@ async function main() {
     tokenVersionDelta >= completedCount,
     `Token version delta (${tokenVersionDelta}) phai >= completedCount (${completedCount})`
   );
-  assert.equal(circuitTrippedDuringRun, false, "Khong duoc kich hoat Circuit Breaker (0 loi 429)");
+  assert.equal(
+    circuitTrippedDuringRun,
+    false,
+    "Khong duoc kich hoat Circuit Breaker (0 loi 429 / 5xx lien tiep)"
+  );
   assert.equal(newHighDlq, 0, "Khong duoc phat sinh False DLQ o High queue");
   assert.equal(newLowDlq, 0, "Khong duoc phat sinh False DLQ o Low queue");
   assert.ok(

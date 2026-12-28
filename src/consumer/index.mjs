@@ -46,6 +46,7 @@ const CB_5XX_THRESHOLD = Number(
   process.env.CB_5XX_THRESHOLD || DEFAULT_CB_5XX_THRESHOLD
 );
 const SAFETY_MARGIN_MS = 8000;
+const MIN_DISPATCH_GAP_MS = Number(process.env.MIN_DISPATCH_GAP_MS ?? 160);
 const AUTH_RETRY_MIN_REMAINING_MS = 4500;
 const STALE_LOCK_MS = 60000;
 const MAX_SQS_VISIBILITY_SEC = 43200;
@@ -509,6 +510,15 @@ async function executeExternalCall(
       return { retry: false, messageId: record.messageId };
     }
 
+    console.warn(
+      JSON.stringify({
+        event: "UPSTREAM_TRANSIENT_ERROR",
+        queueRole: QUEUE_ROLE,
+        awsRequestId,
+        status: res.status,
+        requestId: envelope.requestId,
+      })
+    );
     await releaseIdempotency(envelope.requestId, awsRequestId);
     await deps.recordUpstreamFailureInDynamoDB({
       tableName: BUCKET_TABLE_NAME,
@@ -768,6 +778,15 @@ export const handler = async (event, context = {}) => {
         keyRef
       ),
     });
+
+    if (i + 1 < validItems.length && MIN_DISPATCH_GAP_MS > 0) {
+      const gapBudgetMs = Math.max(0, getRemainingMs() - SAFETY_MARGIN_MS);
+      const jitterMs = Math.floor(Math.random() * 40);
+      const gapMs = Math.min(MIN_DISPATCH_GAP_MS + jitterMs, gapBudgetMs);
+      if (gapMs > 0) {
+        await deps.sleep(gapMs);
+      }
+    }
   }
 
   const settled = await Promise.allSettled(
