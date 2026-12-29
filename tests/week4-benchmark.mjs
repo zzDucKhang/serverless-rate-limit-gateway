@@ -7,6 +7,8 @@ import path from "node:path";
 
 const DISPATCH_URL = process.env.DISPATCH_URL || "";
 const INGRESS_API_KEY = process.env.INGRESS_API_KEY || "";
+const MOCK_API_URL = process.env.MOCK_API_URL || "";
+const MOCK_API_KEY = process.env.MOCK_API_KEY || "";
 const REGION = process.env.AWS_REGION || "us-east-1";
 const ENV_PREFIX = process.env.ENV_PREFIX || "rlg";
 const BUCKET_TABLE_NAME =
@@ -402,6 +404,48 @@ function printMarkdownTable(summary) {
   }
 }
 
+async function warmupMockApi() {
+  if (!MOCK_API_URL && !MOCK_API_KEY) {
+    console.log(
+      "[Pre-flight] Bo qua warm-up Mock API (chua export MOCK_API_URL / MOCK_API_KEY)."
+    );
+    return;
+  }
+  if (!MOCK_API_URL || !MOCK_API_KEY) {
+    throw new Error(
+      "Can export day du ca MOCK_API_URL va MOCK_API_KEY de warm-up Mock API (hoac bo ca hai de bo qua)."
+    );
+  }
+
+  const runTs = Date.now();
+  console.log("[Pre-flight] Warm-up 2 container rlg-mock-api (khop RC=2)...");
+  const results = await Promise.all(
+    [1, 2].map(async (idx) => {
+      const t0 = Date.now();
+      const res = await postJson(
+        MOCK_API_URL,
+        { warmup: true },
+        {
+          "X-Mock-Api-Key": MOCK_API_KEY,
+          "X-Request-Id": `w4-warmup-${idx}-${runTs}`,
+        }
+      );
+      return { idx, status: res.status, elapsedMs: Date.now() - t0 };
+    })
+  );
+
+  for (const r of results) {
+    console.log(`  -> warmup-${r.idx}: HTTP ${r.status} | ${r.elapsedMs}ms`);
+  }
+  assert.ok(
+    results.every((r) => r.status === 200),
+    `Warm-up Mock API that bai: ${JSON.stringify(results)}`
+  );
+
+  // Tach cua so second_epoch truoc khi Phase A bat dau
+  await sleep(2000);
+}
+
 async function main() {
   const identity = awsJson(["sts", "get-caller-identity"]);
   assert.ok(
@@ -430,6 +474,8 @@ async function main() {
     );
     await sleep(waitCleanMs);
   }
+
+  await warmupMockApi();
 
   const benchStartMs = Date.now();
   const runTag = `w4b-${benchStartMs}`;
