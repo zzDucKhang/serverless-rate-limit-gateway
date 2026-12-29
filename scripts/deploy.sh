@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
 BUCKET="${ARTIFACTS_BUCKET:-rate-limit-gateway-24110239-us-east-1}"
 STACK_NAME="${STACK_NAME:-rate-limited-api-gateway-stack}"
 SSM_PARAM="${SSM_PARAM:-/rate-limit-gateway/mock-api-key}"
@@ -97,7 +97,74 @@ aws cloudformation deploy \
   --tags Project="$PROJECT_TAG" Owner="$OWNER_TAG" \
   --no-cli-pager
 
-echo "=== 8. Xuat URL Endpoint & Outputs ==="
+echo "=== 8. Kiem tra & bat lai SQS Event Source Mapping (chong drift sau End Lab) ==="
+for role in high low; do
+  FN="${ENV_PREFIX}-consumer-${role}"
+  QUEUE_SUFFIX=":${ENV_PREFIX}-${role}-priority-queue"
+  ROW="$(aws lambda list-event-source-mappings \
+    --function-name "$FN" \
+    --region "$REGION" \
+    --query "EventSourceMappings[?EventSourceArn != null && ends_with(EventSourceArn, '${QUEUE_SUFFIX}')].[UUID,State,StateTransitionReason] | [0]" \
+    --output text \
+    --no-cli-pager)"
+
+  if [ -z "$ROW" ] || [ "$ROW" = "None" ]; then
+    echo "LOI: Khong tim thay SQS Event Source Mapping cho ${FN} (${QUEUE_SUFFIX})." >&2
+    exit 1
+  fi
+
+  IFS=$'\t' read -r UUID STATE REASON <<< "$ROW"
+  if [ -z "$UUID" ] || [ "$UUID" = "None" ] || [ -z "$STATE" ] || [ "$STATE" = "None" ]; then
+    echo "LOI: Thong tin ESM khong hop le cho ${FN} (raw: ${ROW})." >&2
+    exit 1
+  fi
+  if [ "$REASON" = "None" ]; then
+    REASON="N/A"
+  fi
+
+  echo "-> ${FN}: UUID=${UUID} | State=${STATE} | Reason=${REASON:-N/A}"
+
+  if [ "$STATE" = "Disabling" ]; then
+    echo "-> Cho ${FN} chuyen tu Disabling sang Disabled..."
+    for _ in $(seq 1 12); do
+      sleep 5
+      STATE="$(aws lambda get-event-source-mapping --uuid "$UUID" --region "$REGION" --query "State" --output text --no-cli-pager)"
+      if [ "$STATE" = "Disabled" ]; then
+        break
+      fi
+    done
+    if [ "$STATE" = "Disabling" ]; then
+      echo "LOI: ESM cua ${FN} van dang Disabling sau ~60s." >&2
+      exit 1
+    fi
+  fi
+
+  if [ "$STATE" = "Disabled" ]; then
+    echo "-> Dang bat lai ESM cho ${FN} ($UUID)..."
+    aws lambda update-event-source-mapping \
+      --uuid "$UUID" \
+      --enabled \
+      --region "$REGION" \
+      --no-cli-pager >/dev/null
+  fi
+
+  if [ "$STATE" != "Enabled" ]; then
+    for _ in $(seq 1 12); do
+      STATE="$(aws lambda get-event-source-mapping --uuid "$UUID" --region "$REGION" --query "State" --output text --no-cli-pager)"
+      if [ "$STATE" = "Enabled" ]; then
+        echo "-> ${FN}: ESM da san sang (State=Enabled)."
+        break
+      fi
+      sleep 5
+    done
+    if [ "$STATE" != "Enabled" ]; then
+      echo "LOI: ESM cua ${FN} chua dat Enabled sau ~60s (State=${STATE})." >&2
+      exit 1
+    fi
+  fi
+done
+
+echo "=== 9. Xuat URL Endpoint & Outputs ==="
 aws cloudformation describe-stacks \
   --stack-name "$STACK_NAME" \
   --region "$REGION" \
