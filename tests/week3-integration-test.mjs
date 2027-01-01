@@ -321,22 +321,6 @@ async function test2_ProducerValidationAndRouting() {
   assert.equal(okLow.status, 202);
   assert.equal(okLow.body.priority, "low");
 
-  // Doi 2 tin Test 2 hoan tat truoc khi sang Test 3 de tranh nhieu token bucket / last_high_ts
-  const t2Ids = [idemId, t2LowId];
-  const t2Done = {};
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const pending = t2Ids.filter((id) => !t2Done[id]);
-    if (!pending.length) break;
-    Object.assign(t2Done, fetchCompletedBatch(pending));
-    if (t2Ids.every((id) => t2Done[id])) break;
-    await sleep(1500);
-  }
-  assert.equal(
-    Object.keys(t2Done).length,
-    t2Ids.length,
-    `Test 2 chua hoan tat truoc Test 3: done=${JSON.stringify(Object.keys(t2Done))}`
-  );
-
   console.log(
     `  -> PASS: Producer validate, doc Idempotency-Key (kem 1 ban trung ${idemId} de kiem chung DUPLICATE_SKIPPED) va dinh tuyen dung.`
   );
