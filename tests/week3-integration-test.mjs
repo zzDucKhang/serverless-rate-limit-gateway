@@ -272,6 +272,12 @@ async function test1_MockApiAuthAndHardLimit() {
   assert.equal(otherStatuses.length, 0);
   assert.equal(okCount, 5);
   assert.equal(throttledCount, 3);
+
+  // Cho qua han giay moi (bu lech dong ho giua client va Lambda)
+  // de Test 2 khong ban trung cua so mock-api-rate-window cua Test 1
+  const waitNextSecMs = 1000 - (Date.now() % 1000) + 1200;
+  console.log(`  -> Cho ${waitNextSecMs}ms sang giay moi sach truoc Test 2...`);
+  await sleep(waitNextSecMs);
 }
 
 async function test2_ProducerValidationAndRouting() {
@@ -306,13 +312,31 @@ async function test2_ProducerValidationAndRouting() {
   assert.equal(dupHigh.status, 202);
   assert.equal(dupHigh.body.requestId, idemId);
 
+  const t2LowId = `t2-low-${Date.now()}`;
   const okLow = await postJson(
     DISPATCH_URL,
-    { requestId: `t2-low-${Date.now()}`, payload: { msg: "hello-low" } },
+    { requestId: t2LowId, payload: { msg: "hello-low" } },
     { ...auth, "X-Priority": "low" }
   );
   assert.equal(okLow.status, 202);
   assert.equal(okLow.body.priority, "low");
+
+  // Doi 2 tin Test 2 hoan tat truoc khi sang Test 3 de tranh nhieu token bucket / last_high_ts
+  const t2Ids = [idemId, t2LowId];
+  const t2Done = {};
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const pending = t2Ids.filter((id) => !t2Done[id]);
+    if (!pending.length) break;
+    Object.assign(t2Done, fetchCompletedBatch(pending));
+    if (t2Ids.every((id) => t2Done[id])) break;
+    await sleep(1500);
+  }
+  assert.equal(
+    Object.keys(t2Done).length,
+    t2Ids.length,
+    `Test 2 chua hoan tat truoc Test 3: done=${JSON.stringify(Object.keys(t2Done))}`
+  );
+
   console.log(
     `  -> PASS: Producer validate, doc Idempotency-Key (kem 1 ban trung ${idemId} de kiem chung DUPLICATE_SKIPPED) va dinh tuyen dung.`
   );
@@ -384,7 +408,10 @@ async function test3_PriorityAndRateLimiting() {
   console.log(
     `  -> Do tre hoan tat trung binh tu luc bat dau Test 3: High=${relHigh}ms vs Low=${relLow}ms (chenh lech ${relLow - relHigh}ms)`
   );
-  assert.ok(avgHigh < avgLow);
+  assert.ok(
+    avgHigh < avgLow,
+    `Nhom HIGH phai xong som hon LOW (High=${relHigh}ms, Low=${relLow}ms)`
+  );
 
   const bucket = awsJson([
     "dynamodb",
@@ -395,7 +422,10 @@ async function test3_PriorityAndRateLimiting() {
     JSON.stringify({ service_id: { S: "default-mock-api" } }),
   ]);
   const blockedUntil = Number(bucket?.Item?.blocked_until_ms?.N || 0);
-  assert.ok(blockedUntil < test3StartMs);
+  assert.ok(
+    blockedUntil < test3StartMs,
+    `Circuit Breaker bi kich hoat trong Test 3 (blocked_until_ms=${blockedUntil}, test3StartMs=${test3StartMs})`
+  );
   console.log("  -> PASS: Uu tien High truoc Low chinh xac, 0% loi 429.");
 }
 

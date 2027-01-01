@@ -10,7 +10,19 @@ OWNER_TAG="${OWNER_TAG:-24110239-DinhDucKhang}"
 ENV_PREFIX="${ENV_PREFIX:-rlg}"
 REQUIRE_API_KEY="${REQUIRE_API_KEY:-true}"
 ENABLE_ACCESS_LOG="${ENABLE_ACCESS_LOG:-false}"
-ALERT_EMAIL="${ALERT_EMAIL:-}"
+if [ -z "${ALERT_EMAIL+x}" ]; then
+  ALERT_EMAIL=""
+  EXISTING_EMAIL="$(aws cloudformation describe-stacks \
+    --stack-name "$STACK_NAME" \
+    --region "$REGION" \
+    --query "Stacks[0].Parameters[?ParameterKey=='AlertEmail'].ParameterValue | [0]" \
+    --output text \
+    --no-cli-pager 2>/dev/null || true)"
+  if [ -n "$EXISTING_EMAIL" ] && [ "$EXISTING_EMAIL" != "None" ]; then
+    ALERT_EMAIL="$EXISTING_EMAIL"
+    echo "-> Giu nguyen AlertEmail hien co tren stack: ${ALERT_EMAIL}"
+  fi
+fi
 LAMBDA_RUNTIME="${LAMBDA_RUNTIME:-nodejs22.x}"
 ZIP_FILE="dist/gateway-v3.zip"
 
